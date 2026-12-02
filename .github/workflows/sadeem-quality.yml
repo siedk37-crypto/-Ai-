@@ -24,9 +24,9 @@ jobs:
           const fs = require('node:fs');
           const vm = require('node:vm');
           const html = fs.readFileSync('index.html', 'utf8');
-          const scripts = [...html.matchAll(/<script\\b(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+          const scripts = html.split('<script>').slice(1).map(block => block.split('</script>')[0]);
           if (!scripts.length) throw new Error('No inline scripts found in index.html');
-          scripts.forEach((match, index) => new vm.Script(match[1], { filename: `index.inline.${index + 1}.js` }));
+          scripts.forEach((source, index) => new vm.Script(source, { filename: `index.inline.${index + 1}.js` }));
           console.log(`Validated ${scripts.length} inline script blocks.`);
           NODE
       - name: Run core identity tests
