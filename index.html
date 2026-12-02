@@ -3268,7 +3268,24 @@ ${openTasks}` : ''}`);
       document.getElementById('syncPullBtn').addEventListener('click', () => syncDrive('load'));
 
       document.getElementById('exportBackupBtn').addEventListener('click', () => {
-        const backup = { exportedAt: new Date().toISOString(), profile: state.profile, tasks: state.tasks, userDocs: state.userDocs, approved: state.approved, pending: state.pending, sources: state.sources };
+        const backup = {
+          backupVersion: 2,
+          exportedAt: new Date().toISOString(),
+          profile: state.profile,
+          tasks: state.tasks,
+          userDocs: state.userDocs,
+          approved: state.approved,
+          pending: state.pending,
+          sources: state.sources,
+          library: state.library,
+          assistants: state.assistants,
+          skills: state.skills,
+          learnedFacts: state.learnedFacts,
+          plugins: state.plugins,
+          embCache: state.embCache,
+          sessions: state.sessions,
+          chat: state.chatHistory
+        };
         const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -3291,6 +3308,12 @@ ${openTasks}` : ''}`);
           if (Array.isArray(b.tasks)) state.tasks = b.tasks;
           if (Array.isArray(b.skills)) state.skills = b.skills;
           if (Array.isArray(b.learnedFacts)) state.learnedFacts = b.learnedFacts;
+          if (Array.isArray(b.library)) state.library = b.library;
+          if (Array.isArray(b.assistants)) state.assistants = b.assistants;
+          if (Array.isArray(b.sessions)) state.sessions = b.sessions;
+          if (Array.isArray(b.chat)) state.chatHistory = b.chat;
+          if (b.plugins && typeof b.plugins === 'object' && !Array.isArray(b.plugins)) state.plugins = b.plugins;
+          if (b.embCache && typeof b.embCache === 'object' && !Array.isArray(b.embCache)) state.embCache = b.embCache;
           if (typeof b.profile === 'string') state.profile = b.profile;
           safeSet(STORAGE_KEYS.DOCS, state.userDocs);
           safeSet(STORAGE_KEYS.APPROVED, state.approved);
@@ -3299,9 +3322,23 @@ ${openTasks}` : ''}`);
           safeSet(STORAGE_KEYS.TASKS, state.tasks);
           safeSet(STORAGE_KEYS.SKILLS, state.skills);
           safeSet(STORAGE_KEYS.FACTS, state.learnedFacts);
+          safeSet(STORAGE_KEYS.LIBRARY, state.library);
+          safeSet(STORAGE_KEYS.ASSISTANTS, state.assistants);
+          safeSet(STORAGE_KEYS.PLUGINS, state.plugins);
+          safeSet(STORAGE_KEYS.EMB_CACHE, state.embCache);
+          safeSet(STORAGE_KEYS.SESSIONS, state.sessions);
+          safeSet(STORAGE_KEYS.CHAT, state.chatHistory);
           safeSet(STORAGE_KEYS.PROFILE, state.profile);
           document.getElementById('userProfileInput').value = state.profile;
-          rebuildIndex(); renderTasksTab(); renderSkillsTab(); renderFilesTab(); renderMemoryTab();
+          rebuildIndex();
+          renderTasksTab();
+          renderSkillsTab();
+          renderFilesTab();
+          renderMemoryTab();
+          renderLibraryTab();
+          renderAssistantsTab();
+          renderPluginsTab();
+          renderSessionsList();
           showToast('تم استيراد النسخة الاحتياطية بالكامل!');
         } catch (err) {
           showToast('ملف النسخة الاحتياطية غير صالح.');
