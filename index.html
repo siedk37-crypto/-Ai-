@@ -891,7 +891,7 @@
 
     function hasServerAI() {
       const p = state.serverProviders || {};
-      return Boolean(p.gemini || p.grok || p.groq || p.openai);
+      return Boolean(p.gemini || p.grok || p.groq || p.openai || p.openrouter);
     }
 
     function detectRouteHint(text) {
