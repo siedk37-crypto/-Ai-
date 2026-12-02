@@ -3,7 +3,7 @@ name: Sadeem quality checks
 on:
   push:
     branches:
-      - feat/sadeem-core-ux-rearchitecture
+      - 'feat/**'
   pull_request:
     branches:
       - main
