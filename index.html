@@ -170,9 +170,12 @@
       </button>
 
       <button type="button" data-tab="plugins" class="tab-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-300 hover:bg-white/[0.05] transition-all flex items-center justify-between">
-        <span>🔌 الإضافات والربط</span>
-        <span class="text-[11px] text-emerald-400">نشط</span>
+        <span>🧰 الأدوات والخدمات</span>
       </button>
+
+      <button type="button" data-tab="tasks" class="tab-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-300 hover:bg-white/[0.05] transition-all flex items-center justify-between"><span>✓ المهام والملاحظات</span></button>
+      <button type="button" data-tab="files" class="tab-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-300 hover:bg-white/[0.05] transition-all flex items-center justify-between"><span>📚 الملفات وقاعدة المعرفة</span></button>
+      <button type="button" data-tab="memory" class="tab-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-300 hover:bg-white/[0.05] transition-all flex items-center justify-between"><span>🧠 مراجعة الذاكرة</span></button>
 
       <!-- Hidden compatibility counters -->
       <span id="tasksCountBadge" class="hidden">0</span>
@@ -339,7 +342,7 @@
       <div class="rounded-3xl bg-obsidian-surface/90 border border-obsidian-border p-4 sm:p-5 flex flex-col gap-3">
         <div>
           <h2 class="text-base font-bold text-white">المكونات الإضافية والتطبيقات المرتبطة</h2>
-          <p class="text-xs text-zinc-400 mt-0.5">فعّل الأدوات اللي محتاج سَديم يستخدمها تلقائياً أثناء الدردشة.</p>
+          <p class="text-xs text-zinc-400 mt-0.5">إدارة الأدوات المتاحة فعلياً. تفعيل الأداة لا يعني أن مزودها متاح دائماً؛ حالة الاتصال تظهر في الإعدادات.</p>
         </div>
         <div id="pluginsList" class="flex flex-col gap-2.5"></div>
       </div>
@@ -622,6 +625,7 @@
     </div>
   </div>
 
+  <script src="/core/sadeem-core.js"></script>
   <script>
     if (window.pdfjsLib) {
       pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -1079,6 +1083,9 @@
     }
 
     async function callGemini(systemPrompt, userPrompt, maxTokens = 700, imageObj = null) {
+      const effectiveSystemPrompt = window.SadeemCore
+        ? window.SadeemCore.compose(systemPrompt)
+        : systemPrompt;
       // Retry server capability discovery at request time. The initial status
       // check can fail transiently or finish after the first user request.
       if (!hasServerAI()) {
@@ -1096,7 +1103,7 @@
       if (hasServerAI()) {
         const d = await callServerProxy({
           action: 'chat',
-          systemPrompt,
+          systemPrompt: effectiveSystemPrompt,
           userPrompt,
           maxTokens,
           imageObj,
@@ -1128,7 +1135,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            system_instruction: { parts: [{ text: systemPrompt }] },
+            system_instruction: { parts: [{ text: effectiveSystemPrompt }] },
             contents: [{ role: 'user', parts: userParts }],
             generationConfig: { temperature: 0.25, maxOutputTokens: maxTokens }
           })
@@ -1564,8 +1571,6 @@
         { key: 'audioPod', icon: '🎙️', name: 'البودكاست والتعليق الصوتي', desc: 'حوارات ثنائية وأصوات عربية بنبرات متعددة.', locked: false },
         { key: 'docsExport', icon: '📊', name: 'تصدير PDF و Excel تلقائياً', desc: 'تحويل الدراسات والجداول لملفات جاهزة للتحميل.', locked: false },
         { key: 'driveSync', icon: '☁️', name: 'المزامنة السحابية (Google Drive)', desc: 'حفظ تلقائي للمحادثات والملفات على السحابة.', locked: false },
-        { key: 'gmailSoon', icon: '✉️', name: 'ربط Gmail (قريباً)', desc: 'قراءة وتلخيص رسائل البريد الإلكتروني.', locked: true },
-        { key: 'calSoon', icon: '📅', name: 'تقويم Google والمهام المجدولة (قريباً)', desc: 'تنظيم المواعيد والتقارير اليومية التلقائية.', locked: true }
       ];
       box.innerHTML = items.map(it => {
         const enabled = !it.locked && state.plugins[it.key] !== false;
@@ -2302,24 +2307,7 @@ ${openTasks}` : ''}`);
         const res = await extractTavilyUrl(url);
         state.userDocs.push({ id: 'DOC_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), title: new URL(res.url).hostname + ' — صفحة ويب', url: res.url, origin: 'web_extract', text: res.content });
         safeSet(STORAGE_KEYS.DOCS, state.userDocs);
-        state.library = safeGet(STORAGE_KEYS.LIBRARY, []);
-      state.plugins = safeGet(STORAGE_KEYS.PLUGINS, { webSearch: true, imageGen: true, audioPod: true, docsExport: true, driveSync: true });
-      state.devMode = safeGet(STORAGE_KEYS.DEV_MODE, false);
-      const DEFAULT_ASSISTANTS = [
-        { id: 'ASST_MKT', emoji: '📈', name: 'مستشار المشاريع والتسويق', prompt: 'خبير تسويق ومبيعات ودراسات جدوى في السوق المصري والعربي. يرد بالأرقام والخطوات العملية.', builtin: true },
-        { id: 'ASST_REELS', emoji: '🎬', name: 'مخرج الريلز والاسكربتات', prompt: 'مخرج إبداعي يكتب هوك قوي أول 3 ثواني، مشاهد واضحة، وتعليق صوتي بالعامية المصرية.', builtin: true },
-        { id: 'ASST_STUDY', emoji: '📚', name: 'ملخص الكتب والأبحاث', prompt: 'باحث أكاديمي يلخص الملفات الطويلة في نقاط مركزة ويجيب بالمصادر فقط.', builtin: true }
-      ];
-      state.assistants = safeGet(STORAGE_KEYS.ASSISTANTS, null);
-      if (!Array.isArray(state.assistants) || !state.assistants.length) {
-        state.assistants = DEFAULT_ASSISTANTS;
-        safeSet(STORAGE_KEYS.ASSISTANTS, state.assistants);
-      }
-
-      rebuildIndex();
-      renderLibraryTab();
-      renderAssistantsTab();
-      renderPluginsTab();
+        rebuildIndex();
         renderFilesTab();
         scheduleAutoSync();
         inp.value = '';
@@ -2788,6 +2776,19 @@ ${openTasks}` : ''}`);
       }
       state.chatHistory = [];
       state.embCache = safeGet(STORAGE_KEYS.EMB_CACHE, {});
+      state.library = safeGet(STORAGE_KEYS.LIBRARY, []);
+      state.plugins = safeGet(STORAGE_KEYS.PLUGINS, { webSearch: true, imageGen: true, audioPod: true, docsExport: true, driveSync: true });
+      state.devMode = safeGet(STORAGE_KEYS.DEV_MODE, false);
+      const DEFAULT_ASSISTANTS = [
+        { id: 'ASST_MKT', emoji: '📈', name: 'مستشار المشاريع والتسويق', prompt: 'خبير تسويق ومبيعات ودراسات جدوى في السوق المصري والعربي. يرد بالأرقام والخطوات العملية.', builtin: true },
+        { id: 'ASST_REELS', emoji: '🎬', name: 'مخرج الريلز والاسكربتات', prompt: 'مخرج إبداعي يكتب هوك قوي أول 3 ثواني، مشاهد واضحة، وتعليق صوتي بالعامية المصرية.', builtin: true },
+        { id: 'ASST_STUDY', emoji: '📚', name: 'ملخص الكتب والأبحاث', prompt: 'باحث أكاديمي يلخص الملفات الطويلة في نقاط مركزة ويجيب بالمصادر فقط.', builtin: true }
+      ];
+      state.assistants = safeGet(STORAGE_KEYS.ASSISTANTS, null);
+      if (!Array.isArray(state.assistants) || !state.assistants.length) {
+        state.assistants = DEFAULT_ASSISTANTS;
+        safeSet(STORAGE_KEYS.ASSISTANTS, state.assistants);
+      }
       const DEFAULT_SKILLS = [
         {
           id: 'SKL_EGY_STYLE',
@@ -2828,6 +2829,9 @@ ${openTasks}` : ''}`);
       renderSkillsTab();
       renderFilesTab();
       renderMemoryTab();
+      renderLibraryTab();
+      renderAssistantsTab();
+      renderPluginsTab();
       updateInputState();
 
       // Drawer & Navigation
