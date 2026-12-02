@@ -8,7 +8,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const NL = String.fromCharCode(10);
 
   const IDENTITY = [
@@ -37,9 +37,56 @@
       : IDENTITY;
   }
 
+  function normalizeTokens(text) {
+    return String(text || '')
+      .replace(/[\\u064B-\\u065F\\u0640]/g, '')
+      .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+      .replace(/[^ء-ي0-9a-zA-Z\\s]/g, ' ')
+      .split(/\\s+/)
+      .map(token => token.trim().toLowerCase())
+      .filter(token => token.length > 1);
+  }
+
+  function selectRelevantFacts(facts, query, limit = 6) {
+    if (!Array.isArray(facts) || !facts.length) return [];
+    const max = Math.max(1, Math.min(12, Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 6));
+    const valid = facts.map((fact, index) => ({ fact, index }))
+      .filter(item => item.fact && typeof item.fact.text === 'string' && item.fact.text.trim());
+    if (valid.length <= max) return valid.map(item => item.fact);
+
+    const queryTokens = new Set(normalizeTokens(query));
+    if (!queryTokens.size) return valid.slice(-max).map(item => item.fact);
+
+    const scored = valid.map(item => {
+      const factTokens = new Set(normalizeTokens(item.fact.text));
+      let overlap = 0;
+      for (const token of queryTokens) if (factTokens.has(token)) overlap++;
+      const score = overlap / Math.max(1, queryTokens.size);
+      return { ...item, score };
+    });
+    const matched = scored.filter(item => item.score > 0)
+      .sort((a, b) => b.score - a.score || b.index - a.index)
+      .slice(0, max);
+    if (matched.length >= max) return matched.map(item => item.fact);
+
+    const selected = new Set(matched.map(item => item.index));
+    const recent = valid.slice().reverse().filter(item => !selected.has(item.index));
+    return [...matched, ...recent.slice(0, max - matched.length)]
+      .sort((a, b) => a.index - b.index)
+      .map(item => item.fact);
+  }
+
+  function routeHint(text) {
+    const value = String(text || '');
+    const explicitSocialContext = /(?:ترند|الترند|السوشيال|الناس بتقول|ردود فعل الجمهور|انطباعات الناس|تعليقات الناس|منصة إكس|تويتر|على\\s*X|\\bX\\.com\\b|جروك)/i.test(value);
+    return explicitSocialContext ? 'grok' : 'gemini';
+  }
+
   return Object.freeze({
     version: VERSION,
     identity: IDENTITY,
-    compose
+    compose,
+    selectRelevantFacts,
+    routeHint
   });
 });
