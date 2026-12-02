@@ -170,9 +170,12 @@
       </button>
 
       <button type="button" data-tab="plugins" class="tab-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-300 hover:bg-white/[0.05] transition-all flex items-center justify-between">
-        <span>🔌 الإضافات والربط</span>
-        <span class="text-[11px] text-emerald-400">نشط</span>
+        <span>🧰 الأدوات والخدمات</span>
       </button>
+
+      <button type="button" data-tab="tasks" class="tab-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-300 hover:bg-white/[0.05] transition-all flex items-center justify-between"><span>✓ المهام والملاحظات</span></button>
+      <button type="button" data-tab="files" class="tab-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-300 hover:bg-white/[0.05] transition-all flex items-center justify-between"><span>📚 الملفات وقاعدة المعرفة</span></button>
+      <button type="button" data-tab="memory" class="tab-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-300 hover:bg-white/[0.05] transition-all flex items-center justify-between"><span>🧠 مراجعة الذاكرة</span></button>
 
       <!-- Hidden compatibility counters -->
       <span id="tasksCountBadge" class="hidden">0</span>
@@ -339,7 +342,7 @@
       <div class="rounded-3xl bg-obsidian-surface/90 border border-obsidian-border p-4 sm:p-5 flex flex-col gap-3">
         <div>
           <h2 class="text-base font-bold text-white">المكونات الإضافية والتطبيقات المرتبطة</h2>
-          <p class="text-xs text-zinc-400 mt-0.5">فعّل الأدوات اللي محتاج سَديم يستخدمها تلقائياً أثناء الدردشة.</p>
+          <p class="text-xs text-zinc-400 mt-0.5">إدارة الأدوات المتاحة فعلياً. تفعيل الأداة لا يعني أن مزودها متاح دائماً؛ حالة الاتصال تظهر في الإعدادات.</p>
         </div>
         <div id="pluginsList" class="flex flex-col gap-2.5"></div>
       </div>
@@ -451,6 +454,17 @@
           <div id="statSources" class="text-xl font-bold text-sky-400">0</div>
           <div class="text-xs text-zinc-400 mt-0.5">المصادر المسجلة</div>
         </div>
+      </div>
+      <div class="rounded-3xl bg-obsidian-surface/85 border border-obsidian-border p-4 sm:p-5 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-white">الذاكرة المعتمدة</h2>
+            <p class="text-xs text-zinc-400 mt-0.5">السجلات التي وافقت عليها وموجودة في الفهرس المحلي.</p>
+          </div>
+          <span class="text-xs text-emerald-400">محفوظة محلياً</span>
+        </div>
+        <input id="approvedMemorySearch" type="search" placeholder="ابحث داخل السجلات المعتمدة..." class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-obsidian-border text-white text-sm focus:outline-none focus:border-amberGold/60" />
+        <div id="approvedMemoryList" class="flex flex-col gap-2"></div>
       </div>
       <div class="rounded-3xl bg-obsidian-surface/85 border border-obsidian-border p-4 sm:p-5 flex flex-col gap-3">
         <div class="flex items-center justify-between">
@@ -622,6 +636,7 @@
     </div>
   </div>
 
+  <script src="/core/sadeem-core.js"></script>
   <script>
     if (window.pdfjsLib) {
       pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -897,11 +912,9 @@
     }
 
     function detectRouteHint(text) {
-      const t = String(text || '');
-      if (/(?:ترند|الترند|السوشيال|الناس بتقول|رأي تاني|رأيك بصراحة|مقارنة صريحة|تويتر|منصة إكس|جروك)/i.test(t)) {
-        return 'grok';
-      }
-      return 'gemini';
+      return window.SadeemCore && typeof window.SadeemCore.routeHint === 'function'
+        ? window.SadeemCore.routeHint(text)
+        : 'gemini';
     }
 
     async function checkServerStatus() {
@@ -1079,6 +1092,9 @@
     }
 
     async function callGemini(systemPrompt, userPrompt, maxTokens = 700, imageObj = null) {
+      const effectiveSystemPrompt = window.SadeemCore
+        ? window.SadeemCore.compose(systemPrompt)
+        : systemPrompt;
       // Retry server capability discovery at request time. The initial status
       // check can fail transiently or finish after the first user request.
       if (!hasServerAI()) {
@@ -1096,7 +1112,7 @@
       if (hasServerAI()) {
         const d = await callServerProxy({
           action: 'chat',
-          systemPrompt,
+          systemPrompt: effectiveSystemPrompt,
           userPrompt,
           maxTokens,
           imageObj,
@@ -1128,7 +1144,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            system_instruction: { parts: [{ text: systemPrompt }] },
+            system_instruction: { parts: [{ text: effectiveSystemPrompt }] },
             contents: [{ role: 'user', parts: userParts }],
             generationConfig: { temperature: 0.25, maxOutputTokens: maxTokens }
           })
@@ -1564,8 +1580,6 @@
         { key: 'audioPod', icon: '🎙️', name: 'البودكاست والتعليق الصوتي', desc: 'حوارات ثنائية وأصوات عربية بنبرات متعددة.', locked: false },
         { key: 'docsExport', icon: '📊', name: 'تصدير PDF و Excel تلقائياً', desc: 'تحويل الدراسات والجداول لملفات جاهزة للتحميل.', locked: false },
         { key: 'driveSync', icon: '☁️', name: 'المزامنة السحابية (Google Drive)', desc: 'حفظ تلقائي للمحادثات والملفات على السحابة.', locked: false },
-        { key: 'gmailSoon', icon: '✉️', name: 'ربط Gmail (قريباً)', desc: 'قراءة وتلخيص رسائل البريد الإلكتروني.', locked: true },
-        { key: 'calSoon', icon: '📅', name: 'تقويم Google والمهام المجدولة (قريباً)', desc: 'تنظيم المواعيد والتقارير اليومية التلقائية.', locked: true }
       ];
       box.innerHTML = items.map(it => {
         const enabled = !it.locked && state.plugins[it.key] !== false;
@@ -1660,7 +1674,10 @@
 
       try {
         const activeSkillsTxt = state.skills.filter(s => s.enabled).map(s => `- [${s.name}]: ${s.prompt}`).join('\n');
-        const factsTxt = state.learnedFacts.map(f => `- ${f.text}`).join('\n');
+        const relevantFacts = window.SadeemCore && typeof window.SadeemCore.selectRelevantFacts === 'function'
+          ? window.SadeemCore.selectRelevantFacts(state.learnedFacts, q, 6)
+          : state.learnedFacts.slice(-6);
+        const factsTxt = relevantFacts.map(f => `- ${f.text}`).join('\n');
         const asstTxt = state.activeAssistant ? `\nأنت تتحدث الآن بصفتك المساعد (${state.activeAssistant.name}): ${state.activeAssistant.prompt}` : '';
         const profileNote = (state.profile ? `\nمعلومات وأسلوب المستخدم: ${state.profile}` : '')
           + asstTxt
@@ -1916,8 +1933,10 @@
         }
 
         // Smart Intent Router: in personal mode, skip slow local/web search for persona setup, roleplay, advice, or conversational follow-ups
-        const isMemoryLookupRequest = /(?:استرجع|استخرج|ابحث|دور|اعرض|هات|اعطني|أعطني|ما هي|ما هو|ما الذي|ايه|إيه).{0,55}(?:الذاكرة|المعلومات المعتمدة|المعلومة المعتمدة|الفهرس المحلي|الذاكرة المحلية)|(?:الذاكرة المحلية|المعلومات المعتمدة|آخر معلومة اعتمدتها|اخر معلومة اعتمدتها|ما الذي اعتمدته)/i.test(q);
-        const isLatestApprovedRequest = /(?:آخر|اخر|أحدث|احدث).{0,35}(?:معلومة|معلومات|سجل|عنصر).{0,55}(?:اعتمد|موافق|ذاكرة|حفظ)|(?:استرجع|اعرض|هات).{0,35}(?:آخر|اخر).{0,25}(?:اعتمد|معلومة)/i.test(q);
+        const memoryIntent = SadeemCore.classifyMemoryRequest(q);
+        const isMemoryLookupRequest = memoryIntent !== 'none';
+        const isLatestApprovedRequest = memoryIntent === 'latest-approved';
+        const isApprovedListRequest = memoryIntent === 'list-approved';
 
         const needsFactualSearch = mode === 'research' || isMemoryLookupRequest || (
           mode === 'personal' && !isPersonaSetup && !state.activePersona && !state.activeUrlContext &&
@@ -1933,7 +1952,23 @@
           let decision = 'no-evidence';
           let searchQuery = q.replace(/(?:من فضلك|لو سمحت|يا باشا)/g, '').trim();
 
-          if (isLatestApprovedRequest) {
+          if (isApprovedListRequest) {
+            method = 'approved-list-direct';
+            selected = state.approved
+              .filter(rec => rec && (String(rec.claim || '').trim() || String(rec.sourceName || rec.topic || '').trim()))
+              .map((rec, index) => ({
+                type: 'local',
+                kind: 'approved',
+                title: rec.sourceName || rec.topic || 'عنوان غير مسجل',
+                url: rec.url || '',
+                content: String(rec.claim || ''),
+                recordId: rec.id || '',
+                score: 1,
+                coverage: 1,
+                dense: 1,
+                listIndex: index + 1
+              }));
+          } else if (isLatestApprovedRequest) {
             method = 'approved-list-direct';
             const latest = state.approved.find(rec => rec && String(rec.claim || '').trim());
             if (latest) {
@@ -1973,9 +2008,11 @@
           if (!selected.length) {
             state.chatHistory[loadingIdx] = {
               role: 'assistant',
-              text: isLatestApprovedRequest
-                ? 'لم أجد أي معلومة معتمدة محفوظة حاليًا في قائمة الذاكرة المحلية. لم أعتمد على سياق المحادثة لتخمينها.'
-                : 'بحثت في الفهرس المحلي ولم أجد دليلًا كافيًا يطابق طلبك. لم أستخدم سياق المحادثة بديلًا عن الذاكرة ولم أخمّن الإجابة.',
+              text: isApprovedListRequest
+                ? 'لا توجد سجلات معتمدة محفوظة حاليًا في الذاكرة المحلية.'
+                : isLatestApprovedRequest
+                  ? 'لم أجد أي معلومة معتمدة محفوظة حاليًا في قائمة الذاكرة المحلية. لم أعتمد على سياق المحادثة لتخمينها.'
+                  : 'بحثت في الفهرس المحلي ولم أجد دليلًا كافيًا يطابق طلبك. لم أستخدم سياق المحادثة بديلًا عن الذاكرة ولم أخمّن الإجابة.',
               meta: state.devMode ? `تشخيص الاسترجاع: method=${method} | approved=${state.approved.length} | candidates=${candidateHits.length} | accepted=0 | decision=no-evidence` : 'استعلام الذاكرة المحلية',
               sources: []
             };
@@ -1985,9 +2022,11 @@
           const evidence = selected.map((hit, i) =>
             `[${i + 1}] المصدر: ${hit.title}\nمعرّف السجل: ${hit.recordId || 'غير متاح'}\nالمحتوى المعتمد: ${hit.content.slice(0, 1800)}`
           ).join('\n\n');
-          const answer = isLatestApprovedRequest
-            ? `آخر معلومة معتمدة محفوظة:\n\n${selected[0].content}\n\nالمصدر: ${selected[0].title}${selected[0].url ? `\nرابط المصدر: ${selected[0].url}` : ''}\nمعرّف السجل (Record ID): ${selected[0].recordId || 'غير متاح في السجل المحفوظ'}`
-            : await callGemini(
+          const answer = isApprovedListRequest
+            ? `عناوين السجلات المعتمدة في الذاكرة المحلية (عددها: ${selected.length}):\n\n${selected.map((record, index) => `${index + 1}. ${record.title}\nمعرّف السجل: ${record.recordId || 'غير متاح'}`).join('\n\n')}`
+            : isLatestApprovedRequest
+              ? `آخر معلومة معتمدة محفوظة:\n\n${selected[0].content}\n\nالمصدر: ${selected[0].title}${selected[0].url ? `\nرابط المصدر: ${selected[0].url}` : ''}\nمعرّف السجل (Record ID): ${selected[0].recordId || 'غير متاح في السجل المحفوظ'}`
+              : await callGemini(
                 `أنت مساعد بحثي عربي. أجب حصريًا من السجلات المحلية المعروضة. لا تستخدم سياق المحادثة أو معلوماتك العامة لاستكمال أي نقص. إذا لم تتضمن السجلات الإجابة فقل إن الدليل غير موجود. أشر إلى اسم السجل.${profileNote}`,
                 `طلب المستخدم: ${q}\n\nالسجلات المسترجعة من الفهرس المحلي:\n${evidence}\n\nأجب اعتمادًا على هذه السجلات فقط:`,
                 700
@@ -2302,24 +2341,7 @@ ${openTasks}` : ''}`);
         const res = await extractTavilyUrl(url);
         state.userDocs.push({ id: 'DOC_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), title: new URL(res.url).hostname + ' — صفحة ويب', url: res.url, origin: 'web_extract', text: res.content });
         safeSet(STORAGE_KEYS.DOCS, state.userDocs);
-        state.library = safeGet(STORAGE_KEYS.LIBRARY, []);
-      state.plugins = safeGet(STORAGE_KEYS.PLUGINS, { webSearch: true, imageGen: true, audioPod: true, docsExport: true, driveSync: true });
-      state.devMode = safeGet(STORAGE_KEYS.DEV_MODE, false);
-      const DEFAULT_ASSISTANTS = [
-        { id: 'ASST_MKT', emoji: '📈', name: 'مستشار المشاريع والتسويق', prompt: 'خبير تسويق ومبيعات ودراسات جدوى في السوق المصري والعربي. يرد بالأرقام والخطوات العملية.', builtin: true },
-        { id: 'ASST_REELS', emoji: '🎬', name: 'مخرج الريلز والاسكربتات', prompt: 'مخرج إبداعي يكتب هوك قوي أول 3 ثواني، مشاهد واضحة، وتعليق صوتي بالعامية المصرية.', builtin: true },
-        { id: 'ASST_STUDY', emoji: '📚', name: 'ملخص الكتب والأبحاث', prompt: 'باحث أكاديمي يلخص الملفات الطويلة في نقاط مركزة ويجيب بالمصادر فقط.', builtin: true }
-      ];
-      state.assistants = safeGet(STORAGE_KEYS.ASSISTANTS, null);
-      if (!Array.isArray(state.assistants) || !state.assistants.length) {
-        state.assistants = DEFAULT_ASSISTANTS;
-        safeSet(STORAGE_KEYS.ASSISTANTS, state.assistants);
-      }
-
-      rebuildIndex();
-      renderLibraryTab();
-      renderAssistantsTab();
-      renderPluginsTab();
+        rebuildIndex();
         renderFilesTab();
         scheduleAutoSync();
         inp.value = '';
@@ -2530,7 +2552,47 @@ ${openTasks}` : ''}`);
       });
     }
 
+    function renderApprovedMemoryList(query = '') {
+      const list = document.getElementById('approvedMemoryList');
+      if (!list) return;
+      const queryTerms = normalizeArabic(query).split(' ').filter(Boolean);
+      const records = state.approved.filter(rec => {
+        const searchable = normalizeArabic([rec.sourceName, rec.topic, rec.claim, rec.id].filter(Boolean).join(' '));
+        return !queryTerms.length || queryTerms.every(term => searchable.includes(term));
+      });
+      if (!records.length) {
+        list.innerHTML = `<div class="text-xs text-zinc-400 py-3 text-center">${state.approved.length ? 'لا توجد سجلات تطابق البحث.' : 'لا توجد سجلات معتمدة بعد. اعتمد نتيجة من قسم المراجعة لتظهر هنا.'}</div>`;
+        return;
+      }
+      list.innerHTML = records.map((rec, index) => {
+        const recordId = rec.id || 'غير متاح';
+        const title = rec.sourceName || rec.topic || 'سجل معتمد';
+        return `
+          <details class="rounded-2xl bg-black/35 border border-obsidian-border p-3">
+            <summary class="cursor-pointer list-none flex items-center justify-between gap-3">
+              <span class="min-w-0">
+                <span class="block text-sm font-semibold text-zinc-100 truncate">${escapeHtml(title)}</span>
+                <span class="block text-[11px] text-zinc-500 mt-1">Record ID: ${escapeHtml(recordId)}</span>
+              </span>
+              <span class="text-xs text-amberGold-light shrink-0">عرض السجل</span>
+            </summary>
+            <div class="pt-3 mt-3 border-t border-obsidian-border space-y-2">
+              <p class="text-xs sm:text-sm text-zinc-300 leading-relaxed whitespace-pre-wrap">${escapeHtml(rec.claim || '')}</p>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" data-copy-approved-id="${escapeHtml(recordId)}" class="copy-approved-id-btn px-3 py-1.5 rounded-lg bg-white/10 text-xs text-zinc-200 hover:bg-white/15">نسخ Record ID</button>
+                ${rec.url ? `<a href="${escapeHtml(rec.url)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-white/10 text-xs text-amberGold-light hover:bg-white/15">فتح المصدر</a>` : ''}
+              </div>
+            </div>
+          </details>`;
+      }).join('');
+      list.querySelectorAll('.copy-approved-id-btn').forEach(btn => {
+        btn.addEventListener('click', () => copyTextToClipboard(btn.getAttribute('data-copy-approved-id') || ''));
+      });
+    }
+
     function renderMemoryTab() {
+      const approvedSearch = document.getElementById('approvedMemorySearch');
+      renderApprovedMemoryList(approvedSearch ? approvedSearch.value : '');
       const list = document.getElementById('pendingList');
       if (!state.pending.length) {
         list.innerHTML = `<div class="text-xs sm:text-sm text-zinc-400 py-4 text-center">لا توجد نتائج بانتظار المراجعة حالياً.</div>`;
@@ -2736,7 +2798,7 @@ ${openTasks}` : ''}`);
         bottomBar.classList.add('hidden');
         backBtn.classList.remove('hidden');
       }
-      const subNames = { chat: state.activeAssistant ? (state.activeAssistant.emoji + ' ' + state.activeAssistant.name) : 'دردشة', library: 'المكتبة', assistants: 'مساعدي سَديم', skills: 'المهارات', plugins: 'الإضافات', settings: 'حسابي' };
+      const subNames = { chat: state.activeAssistant ? (state.activeAssistant.emoji + ' ' + state.activeAssistant.name) : 'دردشة', library: 'المكتبة', assistants: 'مساعدي سَديم', skills: 'المهارات', plugins: 'الأدوات والخدمات', tasks: 'المهام والملاحظات', files: 'قاعدة المعرفة والملفات', memory: 'مراجعة الذاكرة', settings: 'حسابي' };
       const subEl = document.getElementById('headerTabSubtitle');
       if (subEl) subEl.textContent = subNames[tabName] || 'دردشة';
       const activeBottom = (tabName === 'skills' || tabName === 'memory') ? 'files' : tabName;
@@ -2788,6 +2850,19 @@ ${openTasks}` : ''}`);
       }
       state.chatHistory = [];
       state.embCache = safeGet(STORAGE_KEYS.EMB_CACHE, {});
+      state.library = safeGet(STORAGE_KEYS.LIBRARY, []);
+      state.plugins = safeGet(STORAGE_KEYS.PLUGINS, { webSearch: true, imageGen: true, audioPod: true, docsExport: true, driveSync: true });
+      state.devMode = safeGet(STORAGE_KEYS.DEV_MODE, false);
+      const DEFAULT_ASSISTANTS = [
+        { id: 'ASST_MKT', emoji: '📈', name: 'مستشار المشاريع والتسويق', prompt: 'خبير تسويق ومبيعات ودراسات جدوى في السوق المصري والعربي. يرد بالأرقام والخطوات العملية.', builtin: true },
+        { id: 'ASST_REELS', emoji: '🎬', name: 'مخرج الريلز والاسكربتات', prompt: 'مخرج إبداعي يكتب هوك قوي أول 3 ثواني، مشاهد واضحة، وتعليق صوتي بالعامية المصرية.', builtin: true },
+        { id: 'ASST_STUDY', emoji: '📚', name: 'ملخص الكتب والأبحاث', prompt: 'باحث أكاديمي يلخص الملفات الطويلة في نقاط مركزة ويجيب بالمصادر فقط.', builtin: true }
+      ];
+      state.assistants = safeGet(STORAGE_KEYS.ASSISTANTS, null);
+      if (!Array.isArray(state.assistants) || !state.assistants.length) {
+        state.assistants = DEFAULT_ASSISTANTS;
+        safeSet(STORAGE_KEYS.ASSISTANTS, state.assistants);
+      }
       const DEFAULT_SKILLS = [
         {
           id: 'SKL_EGY_STYLE',
@@ -2828,6 +2903,9 @@ ${openTasks}` : ''}`);
       renderSkillsTab();
       renderFilesTab();
       renderMemoryTab();
+      renderLibraryTab();
+      renderAssistantsTab();
+      renderPluginsTab();
       updateInputState();
 
       // Drawer & Navigation
@@ -2841,6 +2919,8 @@ ${openTasks}` : ''}`);
       document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
       });
+      const approvedMemorySearch = document.getElementById('approvedMemorySearch');
+      if (approvedMemorySearch) approvedMemorySearch.addEventListener('input', () => renderApprovedMemoryList(approvedMemorySearch.value));
 
       function startNewChat() {
         saveCurrentSessionToArchive();
@@ -3264,7 +3344,24 @@ ${openTasks}` : ''}`);
       document.getElementById('syncPullBtn').addEventListener('click', () => syncDrive('load'));
 
       document.getElementById('exportBackupBtn').addEventListener('click', () => {
-        const backup = { exportedAt: new Date().toISOString(), profile: state.profile, tasks: state.tasks, userDocs: state.userDocs, approved: state.approved, pending: state.pending, sources: state.sources };
+        const backup = {
+          backupVersion: 2,
+          exportedAt: new Date().toISOString(),
+          profile: state.profile,
+          tasks: state.tasks,
+          userDocs: state.userDocs,
+          approved: state.approved,
+          pending: state.pending,
+          sources: state.sources,
+          library: state.library,
+          assistants: state.assistants,
+          skills: state.skills,
+          learnedFacts: state.learnedFacts,
+          plugins: state.plugins,
+          embCache: state.embCache,
+          sessions: state.sessions,
+          chat: state.chatHistory
+        };
         const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -3287,6 +3384,12 @@ ${openTasks}` : ''}`);
           if (Array.isArray(b.tasks)) state.tasks = b.tasks;
           if (Array.isArray(b.skills)) state.skills = b.skills;
           if (Array.isArray(b.learnedFacts)) state.learnedFacts = b.learnedFacts;
+          if (Array.isArray(b.library)) state.library = b.library;
+          if (Array.isArray(b.assistants)) state.assistants = b.assistants;
+          if (Array.isArray(b.sessions)) state.sessions = b.sessions;
+          if (Array.isArray(b.chat)) state.chatHistory = b.chat;
+          if (b.plugins && typeof b.plugins === 'object' && !Array.isArray(b.plugins)) state.plugins = b.plugins;
+          if (b.embCache && typeof b.embCache === 'object' && !Array.isArray(b.embCache)) state.embCache = b.embCache;
           if (typeof b.profile === 'string') state.profile = b.profile;
           safeSet(STORAGE_KEYS.DOCS, state.userDocs);
           safeSet(STORAGE_KEYS.APPROVED, state.approved);
@@ -3295,9 +3398,23 @@ ${openTasks}` : ''}`);
           safeSet(STORAGE_KEYS.TASKS, state.tasks);
           safeSet(STORAGE_KEYS.SKILLS, state.skills);
           safeSet(STORAGE_KEYS.FACTS, state.learnedFacts);
+          safeSet(STORAGE_KEYS.LIBRARY, state.library);
+          safeSet(STORAGE_KEYS.ASSISTANTS, state.assistants);
+          safeSet(STORAGE_KEYS.PLUGINS, state.plugins);
+          safeSet(STORAGE_KEYS.EMB_CACHE, state.embCache);
+          safeSet(STORAGE_KEYS.SESSIONS, state.sessions);
+          safeSet(STORAGE_KEYS.CHAT, state.chatHistory);
           safeSet(STORAGE_KEYS.PROFILE, state.profile);
           document.getElementById('userProfileInput').value = state.profile;
-          rebuildIndex(); renderTasksTab(); renderSkillsTab(); renderFilesTab(); renderMemoryTab();
+          rebuildIndex();
+          renderTasksTab();
+          renderSkillsTab();
+          renderFilesTab();
+          renderMemoryTab();
+          renderLibraryTab();
+          renderAssistantsTab();
+          renderPluginsTab();
+          renderSessionsList();
           showToast('تم استيراد النسخة الاحتياطية بالكامل!');
         } catch (err) {
           showToast('ملف النسخة الاحتياطية غير صالح.');
