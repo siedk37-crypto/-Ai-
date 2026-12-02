@@ -78,10 +78,10 @@
 
   function classifyMemoryRequest(text) {
     const value = String(text || '')
-      .replace(/[\\u064B-\\u065F\\u0640]/g, '')
+      .replace(/[\u064B-\u065F\u0640]/g, '')
       .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
-      .replace(/[^ء-ي0-9a-zA-Z\\s]/g, ' ')
-      .replace(/\\s+/g, ' ')
+      .replace(/[^ء-ي0-9a-zA-Z\s]/g, ' ')
+      .replace(/\s+/g, ' ')
       .trim()
       .toLowerCase();
     if (!value) return 'none';
