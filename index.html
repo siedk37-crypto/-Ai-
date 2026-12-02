@@ -693,7 +693,8 @@
       serverProviders: { gemini: false, grok: false, groq: false, openai: false, tavily: false },
       serverChecked: false,
       allowWeb: true,
-      busy: false
+      busy: false,
+      lastRetrieval: null
     };
 
     function safeGet(key, fallback) {
@@ -854,7 +855,8 @@
         }
       }
       for (const rec of state.approved) {
-        chunks.push({ title: rec.sourceName || rec.topic || 'ذاكرة معتمدة', url: rec.url || '', content: rec.claim, tokens: tokenizeArabic(rec.claim) });
+        if (!rec || !String(rec.claim || '').trim()) continue;
+        chunks.push({ kind: 'approved', recordId: rec.id || '', title: rec.sourceName || rec.topic || 'ذاكرة معتمدة', url: rec.url || '', content: String(rec.claim), tokens: tokenizeArabic(String(rec.claim)) });
       }
       const N = chunks.length || 1;
       const df = new Map();
@@ -968,7 +970,8 @@
       if (!state.settings.geminiKey && !state.serverProviders.gemini) return false;
       let updated = false;
       let count = 0;
-      for (const ch of state.chunks) {
+      const embeddingQueue = [...state.chunks].sort((a, b) => Number(b.kind === 'approved') - Number(a.kind === 'approved'));
+      for (const ch of embeddingQueue) {
         const h = fastHash(ch.content);
         if (!state.embCache[h] && count < maxToEmbed) {
           const vec = await fetchGeminiEmbedding(ch.content);
@@ -1899,10 +1902,90 @@
         }
 
         // Smart Intent Router: in personal mode, skip slow local/web search for persona setup, roleplay, advice, or conversational follow-ups
-        const needsFactualSearch = mode === 'research' || (
+        const isMemoryLookupRequest = /(?:استرجع|استخرج|ابحث|دور|اعرض|هات|اعطني|أعطني|ما هي|ما هو|ما الذي|ايه|إيه).{0,55}(?:الذاكرة|المعلومات المعتمدة|المعلومة المعتمدة|الفهرس المحلي|الذاكرة المحلية)|(?:الذاكرة المحلية|المعلومات المعتمدة|آخر معلومة اعتمدتها|اخر معلومة اعتمدتها|ما الذي اعتمدته)/i.test(q);
+        const isLatestApprovedRequest = /(?:آخر|اخر|أحدث|احدث).{0,35}(?:معلومة|معلومات|سجل|عنصر).{0,55}(?:اعتمد|موافق|ذاكرة|حفظ)|(?:استرجع|اعرض|هات).{0,35}(?:آخر|اخر).{0,25}(?:اعتمد|معلومة)/i.test(q);
+
+        const needsFactualSearch = mode === 'research' || isMemoryLookupRequest || (
           mode === 'personal' && !isPersonaSetup && !state.activePersona && !state.activeUrlContext &&
           /(?:ما هي|ما هو|ما أحدث|احدث|أحدث|أسباب|اسباب|كم عدد|متى|أين|اين|ملفاتي|الملفات|بحث عن|دور على|مصادر|إحصائيات|سعر|تاريخ)/i.test(q)
         );
+
+        // Memory lookup is a retrieval operation, not ordinary conversation.
+        // Never let the personal-mode shortcut answer it from chat history alone.
+        if (isMemoryLookupRequest && mode !== 'writer') {
+          let selected = [];
+          let method = 'hybrid-index';
+          let decision = 'no-evidence';
+          let searchQuery = q.replace(/(?:من فضلك|لو سمحت|يا باشا)/g, '').trim();
+
+          if (isLatestApprovedRequest) {
+            method = 'approved-list-direct';
+            const latest = state.approved.find(rec => rec && String(rec.claim || '').trim());
+            if (latest) {
+              selected = [{
+                type: 'local',
+                kind: 'approved',
+                title: latest.sourceName || latest.topic || 'ذاكرة معتمدة',
+                url: latest.url || '',
+                content: String(latest.claim),
+                recordId: latest.id || '',
+                score: 1,
+                coverage: 1,
+                dense: 1
+              }];
+            }
+          } else {
+            searchQuery = searchQuery.replace(/(?:استرجع|استخرج|ابحث|دور|اعرض|هات|اعطني|أعطني|في الذاكرة المحلية|من الذاكرة|من قسم الذاكرة|من الفهرس المحلي|المعلومات المعتمدة)/g, ' ').replace(/\\s+/g, ' ').trim() || q;
+            const hits = await searchLocalHybrid(searchQuery, 6);
+            const relevant = hits.filter(hit => hit.coverage >= 0.18 || hit.dense >= 0.55);
+            const verified = relevant.length ? await verifyLocalRelevance(searchQuery, relevant) : false;
+            if (verified) selected = relevant.slice(0, 3);
+          }
+
+          decision = selected.length ? 'evidence-found' : 'no-evidence';
+          state.lastRetrieval = {
+            at: new Date().toISOString(),
+            query: q,
+            normalizedQuery: searchQuery,
+            method,
+            approvedCount: state.approved.length,
+            hits: selected.map(hit => ({ title: hit.title, score: hit.score, coverage: hit.coverage, dense: hit.dense, recordId: hit.recordId || '' })),
+            decision
+          };
+
+          if (!selected.length) {
+            state.chatHistory[loadingIdx] = {
+              role: 'assistant',
+              text: isLatestApprovedRequest
+                ? 'لم أجد أي معلومة معتمدة محفوظة حاليًا في قائمة الذاكرة المحلية. لم أعتمد على سياق المحادثة لتخمينها.'
+                : 'بحثت في الفهرس المحلي ولم أجد دليلًا كافيًا يطابق طلبك. لم أستخدم سياق المحادثة بديلًا عن الذاكرة ولم أخمّن الإجابة.',
+              meta: state.devMode ? `تشخيص الاسترجاع: method=${method} | approved=${state.approved.length} | hits=0 | decision=no-evidence` : 'استعلام الذاكرة المحلية',
+              sources: []
+            };
+            return;
+          }
+
+          const evidence = selected.map((hit, i) =>
+            `[${i + 1}] المصدر: ${hit.title}\nمعرّف السجل: ${hit.recordId || 'غير متاح'}\nالمحتوى المعتمد: ${hit.content.slice(0, 1800)}`
+          ).join('\n\n');
+          const answer = isLatestApprovedRequest
+            ? `آخر معلومة معتمدة محفوظة:\n\n${selected[0].content}\n\nالمصدر: ${selected[0].title}${selected[0].url ? `\nرابط المصدر: ${selected[0].url}` : ''}`
+            : await callGemini(
+                `أنت مساعد بحثي عربي. أجب حصريًا من السجلات المحلية المعروضة. لا تستخدم سياق المحادثة أو معلوماتك العامة لاستكمال أي نقص. إذا لم تتضمن السجلات الإجابة فقل إن الدليل غير موجود. أشر إلى اسم السجل.${profileNote}`,
+                `طلب المستخدم: ${q}\n\nالسجلات المسترجعة من الفهرس المحلي:\n${evidence}\n\nأجب اعتمادًا على هذه السجلات فقط:`,
+                700
+              );
+
+          state.chatHistory[loadingIdx] = {
+            role: 'assistant',
+            text: answer,
+            meta: state.devMode
+              ? `تشخيص الاسترجاع: method=${method} | approved=${state.approved.length} | hits=${selected.length} | decision=evidence-found`
+              : 'الذاكرة المحلية المعتمدة',
+            sources: selected
+          };
+          return;
+        }
 
         if (mode === 'writer' || (mode === 'personal' && !needsFactualSearch)) {
           const urlRef = state.activeUrlContext ? `\n\nمحتوى الرابط قيد النقاش (${state.activeUrlContext.url}):\n${state.activeUrlContext.content.slice(0, 4500)}` : '';
