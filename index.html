@@ -2724,7 +2724,7 @@ ${openTasks}` : ''}`);
         bottomBar.classList.add('hidden');
         backBtn.classList.remove('hidden');
       }
-      const subNames = { chat: state.activeAssistant ? (state.activeAssistant.emoji + ' ' + state.activeAssistant.name) : 'دردشة', library: 'المكتبة', assistants: 'مساعدي سَديم', skills: 'المهارات', plugins: 'الإضافات', settings: 'حسابي' };
+      const subNames = { chat: state.activeAssistant ? (state.activeAssistant.emoji + ' ' + state.activeAssistant.name) : 'دردشة', library: 'المكتبة', assistants: 'مساعدي سَديم', skills: 'المهارات', plugins: 'الأدوات والخدمات', tasks: 'المهام والملاحظات', files: 'قاعدة المعرفة والملفات', memory: 'مراجعة الذاكرة', settings: 'حسابي' };
       const subEl = document.getElementById('headerTabSubtitle');
       if (subEl) subEl.textContent = subNames[tabName] || 'دردشة';
       const activeBottom = (tabName === 'skills' || tabName === 'memory') ? 'files' : tabName;
