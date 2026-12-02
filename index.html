@@ -2533,10 +2533,10 @@ ${openTasks}` : ''}`);
     function renderApprovedMemoryList(query = '') {
       const list = document.getElementById('approvedMemoryList');
       if (!list) return;
-      const normalizedQuery = normalizeArabic(query);
+      const queryTerms = normalizeArabic(query).split(' ').filter(Boolean);
       const records = state.approved.filter(rec => {
         const searchable = normalizeArabic([rec.sourceName, rec.topic, rec.claim, rec.id].filter(Boolean).join(' '));
-        return !normalizedQuery || searchable.includes(normalizedQuery);
+        return !queryTerms.length || queryTerms.every(term => searchable.includes(term));
       });
       if (!records.length) {
         list.innerHTML = `<div class="text-xs text-zinc-400 py-3 text-center">${state.approved.length ? 'لا توجد سجلات تطابق البحث.' : 'لا توجد سجلات معتمدة بعد. اعتمد نتيجة من قسم المراجعة لتظهر هنا.'}</div>`;
