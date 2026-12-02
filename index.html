@@ -1079,6 +1079,20 @@
     }
 
     async function callGemini(systemPrompt, userPrompt, maxTokens = 700, imageObj = null) {
+      // Retry server capability discovery at request time. The initial status
+      // check can fail transiently or finish after the first user request.
+      if (!hasServerAI()) {
+        try {
+          const status = await callServerProxy({ action: 'status' });
+          if (status && status.providers) {
+            state.serverProviders = status.providers;
+            state.serverChecked = true;
+            renderStats();
+          }
+        } catch (e) {
+          // Keep the local-key fallback below; do not mask its explicit error.
+        }
+      }
       if (hasServerAI()) {
         const d = await callServerProxy({
           action: 'chat',
