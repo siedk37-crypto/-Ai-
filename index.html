@@ -2023,7 +2023,7 @@
             `[${i + 1}] المصدر: ${hit.title}\nمعرّف السجل: ${hit.recordId || 'غير متاح'}\nالمحتوى المعتمد: ${hit.content.slice(0, 1800)}`
           ).join('\n\n');
           const answer = isApprovedListRequest
-            ? `عناوين السجلات المعتمدة في الذاكرة المحلية (عددها: ${selected.length}):\n\n${selected.map((record, index) => `${index + 1}. ${record.title}\\nمعرّف السجل: ${record.recordId || 'غير متاح'}`).join('\\n\\n')}`
+            ? `عناوين السجلات المعتمدة في الذاكرة المحلية (عددها: ${selected.length}):\n\n${selected.map((record, index) => `${index + 1}. ${record.title}\nمعرّف السجل: ${record.recordId || 'غير متاح'}`).join('\n\n')}`
             : isLatestApprovedRequest
               ? `آخر معلومة معتمدة محفوظة:\n\n${selected[0].content}\n\nالمصدر: ${selected[0].title}${selected[0].url ? `\nرابط المصدر: ${selected[0].url}` : ''}\nمعرّف السجل (Record ID): ${selected[0].recordId || 'غير متاح في السجل المحفوظ'}`
               : await callGemini(
