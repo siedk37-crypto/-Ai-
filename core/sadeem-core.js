@@ -39,10 +39,10 @@
 
   function normalizeTokens(text) {
     return String(text || '')
-      .replace(/[\\u064B-\\u065F\\u0640]/g, '')
+      .replace(/[\u064B-\u065F\u0640]/g, '')
       .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
-      .replace(/[^ء-ي0-9a-zA-Z\\s]/g, ' ')
-      .split(/\\s+/)
+      .replace(/[^ء-ي0-9a-zA-Z\s]/g, ' ')
+      .split(/\s+/)
       .map(token => token.trim().toLowerCase())
       .filter(token => token.length > 1);
   }
@@ -78,7 +78,7 @@
 
   function routeHint(text) {
     const value = String(text || '');
-    const explicitSocialContext = /(?:ترند|الترند|السوشيال|الناس بتقول|ردود فعل الجمهور|انطباعات الناس|تعليقات الناس|منصة إكس|تويتر|على\\s*X|\\bX\\.com\\b|جروك)/i.test(value);
+    const explicitSocialContext = /(?:ترند|الترند|السوشيال|الناس بتقول|ردود فعل الجمهور|انطباعات الناس|تعليقات الناس|منصة إكس|تويتر|على\s*X|\bX\\.com\b|جروك)/i.test(value);
     return explicitSocialContext ? 'grok' : 'gemini';
   }
 
