@@ -115,6 +115,7 @@
     identity: IDENTITY,
     compose,
     selectRelevantFacts,
+    classifyMemoryRequest,
     routeHint
   });
 });
