@@ -1912,7 +1912,7 @@
 
         // Memory lookup is a retrieval operation, not ordinary conversation.
         // Never let the personal-mode shortcut answer it from chat history alone.
-        if (isMemoryLookupRequest && mode !== 'writer') {
+        if (isMemoryLookupRequest) {
           let selected = [];
           let candidateHits = [];
           let method = 'hybrid-index';
