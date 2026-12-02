@@ -259,7 +259,8 @@ module.exports = async function handler(req, res) {
           if (imageObj?.fileUri) userParts.push({ file_data: { file_uri: imageObj.fileUri } });
           else if (imageObj?.base64 && imageObj?.mimeType) userParts.push({ inline_data: { mime_type: imageObj.mimeType, data: imageObj.base64 } });
 
-          for (const gm of ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-2.5-flash']) {
+          const geminiModels = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+          for (const gm of geminiModels) {
             const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent?key=${encodeURIComponent(env.gemini)}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -272,10 +273,15 @@ module.exports = async function handler(req, res) {
             if (r.ok) {
               const d = await r.json();
               const text = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
-              if (text) return res.status(200).json({ ok: true, text, provider: 'Gemini' });
+              if (text) return res.status(200).json({ ok: true, text, provider: 'Gemini (' + gm + ')' });
+              errors.push('gemini ' + gm + ': empty response');
+            } else {
+              const detail = await r.text().catch(() => '');
+              errors.push('gemini ' + gm + ' HTTP ' + r.status + (detail ? ': ' + detail.slice(0, 220) : ''));
+              // A 404 is model-specific; try the next configured candidate. A 429/503 may also
+              // affect other models, but allow the short fallback list to be tested.
             }
           }
-          errors.push('gemini quota/error');
         } catch (e) { errors.push('gemini: ' + e.message); }
       }
 
@@ -300,10 +306,18 @@ module.exports = async function handler(req, res) {
         } catch (e) { errors.push('grok: ' + e.message); }
       }
 
-      if (provider === 'openrouter' && env.openrouter && !hasMedia) {
-        const orModels = ['google/gemma-4-26b-a4b-it:free', 'meta-llama/llama-3.3-70b-instruct:free', 'openrouter/auto'];
+      if (provider === 'openrouter' && env.openrouter && (!hasMedia || (imageObj?.base64 && imageObj?.mimeType?.startsWith('image/')))) {
+        // Use OpenRouter's auto router first so it can select a currently available
+        // model; image requests are sent as OpenAI-compatible multimodal content.
+        const orModels = ['openrouter/auto', 'google/gemma-3-27b-it:free'];
         for (const orm of orModels) {
           try {
+            const userContent = imageObj?.base64 && imageObj?.mimeType?.startsWith('image/')
+              ? [
+                  { type: 'text', text: userPrompt },
+                  { type: 'image_url', image_url: { url: `data:${imageObj.mimeType};base64,${imageObj.base64}` } }
+                ]
+              : userPrompt;
             const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
               method: 'POST',
               headers: {
@@ -314,19 +328,23 @@ module.exports = async function handler(req, res) {
               },
               body: JSON.stringify({
                 model: orm,
-                messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
+                messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userContent }],
                 max_tokens: maxTokens,
                 temperature: 0.3
               })
             });
             if (r.ok) {
               const d = await r.json();
-              const text = (d.choices?.[0]?.message?.content || '').trim();
-              if (text) return res.status(200).json({ ok: true, text, provider: 'OpenRouter (' + orm.split('/')[1]?.replace(':free', '') + ')' });
+              const raw = d.choices?.[0]?.message?.content || '';
+              const text = (typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.map(p => p.text || '').join('') : '').trim();
+              if (text) return res.status(200).json({ ok: true, text, provider: 'OpenRouter (' + orm + ')' });
+              errors.push('openrouter ' + orm + ': empty response');
+            } else {
+              const detail = await r.text().catch(() => '');
+              errors.push('openrouter ' + orm + ' HTTP ' + r.status + (detail ? ': ' + detail.slice(0, 220) : ''));
             }
-          } catch (e) {}
+          } catch (e) { errors.push('openrouter ' + orm + ': ' + e.message); }
         }
-        errors.push('openrouter quota/error');
       }
 
       if (provider === 'groq' && env.groq && !hasMedia) {
