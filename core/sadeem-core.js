@@ -76,6 +76,34 @@
       .map(item => item.fact);
   }
 
+  function classifyMemoryRequest(text) {
+    const value = String(text || '')
+      .replace(/[\\u064B-\\u065F\\u0640]/g, '')
+      .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+      .replace(/[^ء-ي0-9a-zA-Z\\s]/g, ' ')
+      .replace(/\\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    if (!value) return 'none';
+
+    const recordTerms = '(?:سجل|سجلات|السجل|السجلات|عنصر|عناصر)';
+    const memoryTerms = '(?:الذاكره|ذاكره|المحليه|محليه|المعتمده|المحفوظ|المحفوظات|عندك)';
+    const listTerms = '(?:عناوين|عنوان|اسماء|اسم|قائمه|كل|جميع|اعرض|هات|اعطني|اعرضلي|وريني)';
+    const asksForList = new RegExp(
+      '(?:' + listTerms + ').{0,45}' + recordTerms + '|'
+      + recordTerms + '.{0,45}' + listTerms
+      + '|(?:السجلات|سجلات).{0,45}' + memoryTerms,
+      'i'
+    ).test(value);
+    if (asksForList && /(?:ذاكره|محليه|معتمده|محفوظ|عندك|سجلات|السجلات)/.test(value)) return 'list-approved';
+
+    const latest = /(?:اخر|احدث).{0,35}(?:معلومه|معلومات|سجل|عنصر).{0,55}(?:اعتمد|موافق|ذاكره|حفظ)|(?:استرجع|اعرض|هات).{0,35}(?:اخر|اعتمد|معلومه)/i.test(value);
+    if (latest) return 'latest-approved';
+
+    const lookup = /(?:استرجع|استخرج|ابحث|دور|اعرض|هات|اعطني|ما هي|ما هو|ما الذي|ايه|الذاكره|المعلومات المعتمده|المعلومه المعتمده|الفهرس المحلي|السجلات المحليه|السجل المحلي)/i.test(value);
+    return lookup ? 'search-approved' : 'none';
+  }
+
   function routeHint(text) {
     const value = String(text || '');
     const explicitSocialContext = /(?:ترند|الترند|السوشيال|الناس بتقول|ردود فعل الجمهور|انطباعات الناس|تعليقات الناس|منصة إكس|تويتر|على\s*X|\bX\\.com\b|جروك)/i.test(value);
