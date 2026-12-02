@@ -47,3 +47,20 @@ test('routes only explicit social and trend requests to the social provider', ()
   assert.equal(SadeemCore.routeHint('ما رأيك بصراحة في هذه الفكرة؟'), 'gemini');
   assert.equal(SadeemCore.routeHint('حلل ترند الناس بتتكلم عنه على منصة إكس'), 'grok');
 });
+
+test('classifies natural Arabic requests to list all locally approved record titles', () => {
+  for (const query of [
+    'عناوين سجلات المحلية الموجود عندك',
+    'اعرض أسماء السجلات المحفوظة في الذاكرة المحلية',
+    'إيه السجلات المعتمدة عندك؟',
+    'هات قائمة بكل السجلات المحلية'
+  ]) {
+    assert.equal(SadeemCore.classifyMemoryRequest(query), 'list-approved', query);
+  }
+});
+
+test('keeps latest-record and ordinary memory search intents distinct', () => {
+  assert.equal(SadeemCore.classifyMemoryRequest('اعرض آخر سجل اعتمدته'), 'latest-approved');
+  assert.equal(SadeemCore.classifyMemoryRequest('ابحث عن معلومة التربة في الذاكرة المحلية'), 'search-approved');
+  assert.equal(SadeemCore.classifyMemoryRequest('عامل ايه يا سَديم؟'), 'none');
+});
