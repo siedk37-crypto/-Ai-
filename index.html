@@ -456,6 +456,17 @@
         </div>
       </div>
       <div class="rounded-3xl bg-obsidian-surface/85 border border-obsidian-border p-4 sm:p-5 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-white">الذاكرة المعتمدة</h2>
+            <p class="text-xs text-zinc-400 mt-0.5">السجلات التي وافقت عليها وموجودة في الفهرس المحلي.</p>
+          </div>
+          <span class="text-xs text-emerald-400">محفوظة محلياً</span>
+        </div>
+        <input id="approvedMemorySearch" type="search" placeholder="ابحث داخل السجلات المعتمدة..." class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-obsidian-border text-white text-sm focus:outline-none focus:border-amberGold/60" />
+        <div id="approvedMemoryList" class="flex flex-col gap-2"></div>
+      </div>
+      <div class="rounded-3xl bg-obsidian-surface/85 border border-obsidian-border p-4 sm:p-5 flex flex-col gap-3">
         <div class="flex items-center justify-between">
           <h2 class="text-base font-bold text-white">نتائج الإنترنت بانتظار المراجعة</h2>
           <span class="text-xs text-zinc-400">مراجعة يدوية</span>
@@ -901,11 +912,9 @@
     }
 
     function detectRouteHint(text) {
-      const t = String(text || '');
-      if (/(?:ترند|الترند|السوشيال|الناس بتقول|رأي تاني|رأيك بصراحة|مقارنة صريحة|تويتر|منصة إكس|جروك)/i.test(t)) {
-        return 'grok';
-      }
-      return 'gemini';
+      return window.SadeemCore && typeof window.SadeemCore.routeHint === 'function'
+        ? window.SadeemCore.routeHint(text)
+        : 'gemini';
     }
 
     async function checkServerStatus() {
@@ -1665,7 +1674,10 @@
 
       try {
         const activeSkillsTxt = state.skills.filter(s => s.enabled).map(s => `- [${s.name}]: ${s.prompt}`).join('\n');
-        const factsTxt = state.learnedFacts.map(f => `- ${f.text}`).join('\n');
+        const relevantFacts = window.SadeemCore && typeof window.SadeemCore.selectRelevantFacts === 'function'
+          ? window.SadeemCore.selectRelevantFacts(state.learnedFacts, q, 6)
+          : state.learnedFacts.slice(-6);
+        const factsTxt = relevantFacts.map(f => `- ${f.text}`).join('\n');
         const asstTxt = state.activeAssistant ? `\nأنت تتحدث الآن بصفتك المساعد (${state.activeAssistant.name}): ${state.activeAssistant.prompt}` : '';
         const profileNote = (state.profile ? `\nمعلومات وأسلوب المستخدم: ${state.profile}` : '')
           + asstTxt
@@ -2518,7 +2530,47 @@ ${openTasks}` : ''}`);
       });
     }
 
+    function renderApprovedMemoryList(query = '') {
+      const list = document.getElementById('approvedMemoryList');
+      if (!list) return;
+      const normalizedQuery = normalizeArabic(query);
+      const records = state.approved.filter(rec => {
+        const searchable = normalizeArabic([rec.sourceName, rec.topic, rec.claim, rec.id].filter(Boolean).join(' '));
+        return !normalizedQuery || searchable.includes(normalizedQuery);
+      });
+      if (!records.length) {
+        list.innerHTML = `<div class="text-xs text-zinc-400 py-3 text-center">${state.approved.length ? 'لا توجد سجلات تطابق البحث.' : 'لا توجد سجلات معتمدة بعد. اعتمد نتيجة من قسم المراجعة لتظهر هنا.'}</div>`;
+        return;
+      }
+      list.innerHTML = records.map((rec, index) => {
+        const recordId = rec.id || 'غير متاح';
+        const title = rec.sourceName || rec.topic || 'سجل معتمد';
+        return `
+          <details class="rounded-2xl bg-black/35 border border-obsidian-border p-3">
+            <summary class="cursor-pointer list-none flex items-center justify-between gap-3">
+              <span class="min-w-0">
+                <span class="block text-sm font-semibold text-zinc-100 truncate">${escapeHtml(title)}</span>
+                <span class="block text-[11px] text-zinc-500 mt-1">Record ID: ${escapeHtml(recordId)}</span>
+              </span>
+              <span class="text-xs text-amberGold-light shrink-0">عرض السجل</span>
+            </summary>
+            <div class="pt-3 mt-3 border-t border-obsidian-border space-y-2">
+              <p class="text-xs sm:text-sm text-zinc-300 leading-relaxed whitespace-pre-wrap">${escapeHtml(rec.claim || '')}</p>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" data-copy-approved-id="${escapeHtml(recordId)}" class="copy-approved-id-btn px-3 py-1.5 rounded-lg bg-white/10 text-xs text-zinc-200 hover:bg-white/15">نسخ Record ID</button>
+                ${rec.url ? `<a href="${escapeHtml(rec.url)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-white/10 text-xs text-amberGold-light hover:bg-white/15">فتح المصدر</a>` : ''}
+              </div>
+            </div>
+          </details>`;
+      }).join('');
+      list.querySelectorAll('.copy-approved-id-btn').forEach(btn => {
+        btn.addEventListener('click', () => copyTextToClipboard(btn.getAttribute('data-copy-approved-id') || ''));
+      });
+    }
+
     function renderMemoryTab() {
+      const approvedSearch = document.getElementById('approvedMemorySearch');
+      renderApprovedMemoryList(approvedSearch ? approvedSearch.value : '');
       const list = document.getElementById('pendingList');
       if (!state.pending.length) {
         list.innerHTML = `<div class="text-xs sm:text-sm text-zinc-400 py-4 text-center">لا توجد نتائج بانتظار المراجعة حالياً.</div>`;
@@ -2845,6 +2897,8 @@ ${openTasks}` : ''}`);
       document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
       });
+      const approvedMemorySearch = document.getElementById('approvedMemorySearch');
+      if (approvedMemorySearch) approvedMemorySearch.addEventListener('input', () => renderApprovedMemoryList(approvedMemorySearch.value));
 
       function startNewChat() {
         saveCurrentSessionToArchive();
