@@ -12,6 +12,8 @@ test('preserves task-specific instructions and adds the stable behavior contract
   assert.ok(prompt.startsWith('Return ONLY valid JSON.'));
   assert.match(prompt, /لا تضف تحية أو شرحًا إذا طُلب نص خام أو ترجمة أو JSON/);
   assert.match(prompt, /لا تختلق حقائق أو أرقامًا أو مصادر/);
+  assert.ok(prompt.includes(String.fromCharCode(10)), 'composed prompt uses real line breaks');
+  assert.ok(!prompt.includes(String.fromCharCode(92) + 'n'), 'composed prompt does not contain escaped newline text');
 });
 
 test('handles empty and non-string task prompts safely', () => {
