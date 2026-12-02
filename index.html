@@ -1914,6 +1914,7 @@
         // Never let the personal-mode shortcut answer it from chat history alone.
         if (isMemoryLookupRequest && mode !== 'writer') {
           let selected = [];
+          let candidateHits = [];
           let method = 'hybrid-index';
           let decision = 'no-evidence';
           let searchQuery = q.replace(/(?:من فضلك|لو سمحت|يا باشا)/g, '').trim();
@@ -1935,9 +1936,10 @@
               }];
             }
           } else {
-            searchQuery = searchQuery.replace(/(?:استرجع|استخرج|ابحث|دور|اعرض|هات|اعطني|أعطني|في الذاكرة المحلية|من الذاكرة|من قسم الذاكرة|من الفهرس المحلي|المعلومات المعتمدة)/g, ' ').replace(/\\s+/g, ' ').trim() || q;
+            searchQuery = searchQuery.replace(/(?:استرجع|استخرج|ابحث|دور|اعرض|هات|اعطني|أعطني|في الذاكرة المحلية|من الذاكرة|من قسم الذاكرة|من الفهرس المحلي|المعلومات المعتمدة)/g, ' ').replace(/\s+/g, ' ').trim() || q;
             const hits = await searchLocalHybrid(searchQuery, 6);
             const relevant = hits.filter(hit => hit.coverage >= 0.18 || hit.dense >= 0.55);
+            candidateHits = relevant.slice(0, 6);
             const verified = relevant.length ? await verifyLocalRelevance(searchQuery, relevant) : false;
             if (verified) selected = relevant.slice(0, 3);
           }
@@ -1949,6 +1951,7 @@
             normalizedQuery: searchQuery,
             method,
             approvedCount: state.approved.length,
+            candidateHits: candidateHits.map(hit => ({ title: hit.title, score: hit.score, coverage: hit.coverage, dense: hit.dense })),
             hits: selected.map(hit => ({ title: hit.title, score: hit.score, coverage: hit.coverage, dense: hit.dense, recordId: hit.recordId || '' })),
             decision
           };
@@ -1959,7 +1962,7 @@
               text: isLatestApprovedRequest
                 ? 'لم أجد أي معلومة معتمدة محفوظة حاليًا في قائمة الذاكرة المحلية. لم أعتمد على سياق المحادثة لتخمينها.'
                 : 'بحثت في الفهرس المحلي ولم أجد دليلًا كافيًا يطابق طلبك. لم أستخدم سياق المحادثة بديلًا عن الذاكرة ولم أخمّن الإجابة.',
-              meta: state.devMode ? `تشخيص الاسترجاع: method=${method} | approved=${state.approved.length} | hits=0 | decision=no-evidence` : 'استعلام الذاكرة المحلية',
+              meta: state.devMode ? `تشخيص الاسترجاع: method=${method} | approved=${state.approved.length} | candidates=${candidateHits.length} | accepted=0 | decision=no-evidence` : 'استعلام الذاكرة المحلية',
               sources: []
             };
             return;
@@ -1980,7 +1983,7 @@
             role: 'assistant',
             text: answer,
             meta: state.devMode
-              ? `تشخيص الاسترجاع: method=${method} | approved=${state.approved.length} | hits=${selected.length} | decision=evidence-found`
+              ? `تشخيص الاسترجاع: method=${method} | approved=${state.approved.length} | candidates=${candidateHits.length || selected.length} | accepted=${selected.length} | decision=evidence-found`
               : 'الذاكرة المحلية المعتمدة',
             sources: selected
           };
