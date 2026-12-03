@@ -64,3 +64,33 @@ test('keeps latest-record and ordinary memory search intents distinct', () => {
   assert.equal(SadeemCore.classifyMemoryRequest('ابحث عن معلومة التربة في الذاكرة المحلية'), 'search-approved');
   assert.equal(SadeemCore.classifyMemoryRequest('عامل ايه يا سَديم؟'), 'none');
 });
+
+test('routes explicit natural-language navigation requests to existing app sections', () => {
+  const cases = [
+    ['افتحلي الملفات', 'files'],
+    ['فين الذاكرة المحلية؟', 'memory'],
+    ['وديني على استوديو الريلز', 'studio'],
+    ['عايز أشوف مكتبة الصور', 'library'],
+    ['افتح المهارات والتخصيص', 'skills'],
+    ['افتح الأدوات والخدمات', 'plugins'],
+    ['روح للمهام', 'tasks'],
+    ['روح للمهام', 'tasks'],
+    ['افتحلي قسم الملفات', 'files'],
+    ['روح للملفات', 'files'],
+    ['افتح مساعدي سَديم', 'assistants'],
+    ['افتح سجل الدردشة', 'sessions'],
+    ['فين المحادثات السابقة؟', 'sessions'],
+    ['أنا عايز الاستوديو', 'studio'],
+    ['محتاج الملفات', 'files'],
+    ['وريني الذاكرة المحلية', 'memory']
+  ];
+  for (const [query, expected] of cases) {
+    assert.equal(SadeemCore.classifyNavigationIntent(query), expected, query);
+  }
+});
+
+test('does not hijack ordinary content requests as navigation', () => {
+  assert.equal(SadeemCore.classifyNavigationIntent('اعمل لي ريلز عن التجارة الإلكترونية'), null);
+  assert.equal(SadeemCore.classifyNavigationIntent('فين تقع القاهرة؟'), null);
+  assert.equal(SadeemCore.classifyNavigationIntent('اشرح لي الذاكرة طويلة المدى'), null);
+});
