@@ -104,6 +104,33 @@
     return lookup ? 'search-approved' : 'none';
   }
 
+  function classifyNavigationIntent(text) {
+    const value = String(text || '')
+      .replace(/[\\u064B-\\u065F\\u0640]/g, '')
+      .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+      .replace(/[^ء-ي0-9a-zA-Z\\s]/g, ' ')
+      .replace(/\\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    if (!value) return null;
+
+    const asksToNavigate = /(?:افتح|افتحلي|فتح|ادخل|روح|اذهب|وديني|ودينا|فين|اين|عايز اشوف|عاوز اشوف|عايز اروح|عاوز اروح|هاتلي)/.test(value);
+    if (!asksToNavigate) return null;
+
+    const destinations = [
+      ['studio', /(?:استوديو|ريلز|مولدات|الفيديوهات|فيديوهات)/],
+      ['files', /(?:الملفات|ملفاتي|ملفات|قاعدة المعرفه|المستندات|الروابط)/],
+      ['memory', /(?:الذاكره|السجلات المحليه|السجلات المعتمده|المحفوظات)/],
+      ['library', /(?:المكتبه|الصور والميديا|الميديا|الصور)/],
+      ['assistants', /(?:مساعدي|المساعدين|المساعدات)/],
+      ['skills', /(?:المهارات|التخصيص)/],
+      ['plugins', /(?:الادوات|الخدمات|الاضافات)/],
+      ['tasks', /(?:المهام|الملاحظات|التذكيرات)/]
+    ];
+    const matches = destinations.filter(([, pattern]) => pattern.test(value)).map(([tab]) => tab);
+    return matches.length === 1 ? matches[0] : null;
+  }
+
   function routeHint(text) {
     const value = String(text || '');
     const explicitSocialContext = /(?:ترند|الترند|السوشيال|الناس بتقول|ردود فعل الجمهور|انطباعات الناس|تعليقات الناس|منصة إكس|تويتر|على\s*X|\bX\\.com\b|جروك)/i.test(value);
@@ -116,6 +143,7 @@
     compose,
     selectRelevantFacts,
     classifyMemoryRequest,
+    classifyNavigationIntent,
     routeHint
   });
 });
