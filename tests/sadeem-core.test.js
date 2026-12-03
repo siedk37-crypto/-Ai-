@@ -74,7 +74,10 @@ test('routes explicit natural-language navigation requests to existing app secti
     ['افتح المهارات والتخصيص', 'skills'],
     ['افتح الأدوات والخدمات', 'plugins'],
     ['روح للمهام', 'tasks'],
-    ['افتح مساعدي سَديم', 'assistants']
+    ['افتح مساعدي سَديم', 'assistants'],
+    ['أنا عايز الاستوديو', 'studio'],
+    ['محتاج الملفات', 'files'],
+    ['وريني الذاكرة المحلية', 'memory']
   ];
   for (const [query, expected] of cases) {
     assert.equal(SadeemCore.classifyNavigationIntent(query), expected, query);
