@@ -35,5 +35,6 @@ jobs:
           node --check server/model-gateway/index.js
           node --check tests/chat-engine/contracts.test.js
           node --check tests/chat-engine/gateway.test.js
+          node --check tests/chat-engine/api-handler.test.js
       - name: Run Chat Engine tests
         run: node --test tests/chat-engine/*.test.js
