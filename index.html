@@ -2237,10 +2237,16 @@ ${openTasks}` : ''}`);
               <div class="max-w-[85%] sm:max-w-[78%] rounded-2xl rounded-tr-sm bg-obsidian-surface border border-white/10 px-4 py-3 text-sm sm:text-base text-zinc-100 leading-relaxed shadow-md">
                 ${m.userImage ? `<img src="${m.userImage}" alt="صورتك المرفقة" class="w-40 max-h-48 object-cover rounded-xl border border-amberGold/30 mb-2 shadow" />` : (m.hasImage ? '<span class="text-[11px] text-amberGold block mb-1">📷 [صورة مرفقة]</span>' : '')}
                 ${formatSimpleMarkdown(m.text)}
-                ${m.hasImage ? '' : `<div class="flex items-center gap-1.5 mt-2 pt-1 border-t border-white/5">
-                  <button type="button" data-edit-msg="${idx}" class="edit-msg-btn text-[11px] px-2 py-1 rounded-lg text-zinc-400 hover:text-amberGold hover:bg-white/5">تعديل</button>
-                  <button type="button" data-retry-msg="${idx}" class="retry-msg-btn text-[11px] px-2 py-1 rounded-lg text-zinc-400 hover:text-amberGold hover:bg-white/5">إعادة المحاولة</button>
-                </div>`}
+                <div class="relative flex justify-end mt-2 pt-1 border-t border-white/5">
+                  <button type="button" data-message-menu="${idx}" aria-label="خيارات الرسالة" aria-expanded="false" class="message-menu-trigger w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 transition" title="خيارات الرسالة">⋮</button>
+                  <div data-message-menu-panel="${idx}" class="message-menu-panel hidden absolute left-0 top-9 z-30 min-w-40 p-1.5 rounded-xl bg-[#211f1a] border border-white/10 shadow-2xl">
+                    <button type="button" data-copy-user-msg="${idx}" class="w-full text-right px-3 py-2 rounded-lg text-xs text-zinc-200 hover:bg-white/10">نسخ الرسالة</button>
+                    ${m.hasImage ? '' : `<button type="button" data-edit-msg="${idx}" class="w-full text-right px-3 py-2 rounded-lg text-xs text-zinc-200 hover:bg-white/10">تعديل الرسالة</button>
+                    <button type="button" data-retry-msg="${idx}" class="w-full text-right px-3 py-2 rounded-lg text-xs text-zinc-200 hover:bg-white/10">إعادة الإرسال</button>`}
+                    <div class="my-1 border-t border-white/10"></div>
+                    <button type="button" data-delete-from-msg="${idx}" class="w-full text-right px-3 py-2 rounded-lg text-xs text-red-300 hover:bg-red-500/10">حذف من هنا وما بعده</button>
+                  </div>
+                </div>
               </div>
             </div>`;
         }
@@ -2305,6 +2311,45 @@ ${openTasks}` : ''}`);
           </div>`;
       }).join('');
 
+      box.querySelectorAll('.message-menu-trigger').forEach(btn => {
+        btn.addEventListener('click', event => {
+          event.stopPropagation();
+          const idx = btn.getAttribute('data-message-menu');
+          const panel = box.querySelector('[data-message-menu-panel="' + idx + '"]');
+          const wasOpen = panel && !panel.classList.contains('hidden');
+          box.querySelectorAll('.message-menu-panel').forEach(menu => menu.classList.add('hidden'));
+          box.querySelectorAll('.message-menu-trigger').forEach(trigger => trigger.setAttribute('aria-expanded', 'false'));
+          if (panel && !wasOpen) {
+            panel.classList.remove('hidden');
+            btn.setAttribute('aria-expanded', 'true');
+          }
+        });
+      });
+      box.querySelectorAll('[data-copy-user-msg]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = state.chatHistory[Number(btn.getAttribute('data-copy-user-msg'))];
+          if (item) copyTextToClipboard(item.text || '');
+          box.querySelectorAll('.message-menu-panel').forEach(menu => menu.classList.add('hidden'));
+        });
+      });
+      box.querySelectorAll('[data-delete-from-msg]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-delete-from-msg'));
+          if (!Number.isInteger(idx) || !state.chatHistory[idx] || state.busy) return;
+          if (!window.confirm('سيتم حذف هذه الرسالة وكل ما بعدها من المحادثة الحالية. هل تريد المتابعة؟')) return;
+          state.chatHistory.splice(idx);
+          state.editingMessageIndex = null;
+          safeSet(STORAGE_KEYS.CHAT, state.chatHistory.slice(-40).map(x => x.userImage ? { ...x, userImage: '' } : x));
+          saveCurrentSessionToArchive();
+          renderChat();
+          showToast('تم حذف الرسالة وما بعدها من المحادثة الحالية.');
+        });
+      });
+      document.addEventListener('click', event => {
+        if (event.target.closest('#chatContainer .message-menu-panel, #chatContainer .message-menu-trigger')) return;
+        box.querySelectorAll('.message-menu-panel').forEach(menu => menu.classList.add('hidden'));
+        box.querySelectorAll('.message-menu-trigger').forEach(trigger => trigger.setAttribute('aria-expanded', 'false'));
+      });
       box.querySelectorAll('.edit-msg-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const idx = Number(btn.getAttribute('data-edit-msg'));
@@ -2315,6 +2360,7 @@ ${openTasks}` : ''}`);
           input.value = item.text || '';
           updateInputState();
           input.focus();
+          box.querySelectorAll('.message-menu-panel').forEach(menu => menu.classList.add('hidden'));
           showToast('عدّل الرسالة ثم اضغط إرسال؛ سيتم استبدال الردود التي بعدها.');
         });
       });
@@ -2325,6 +2371,7 @@ ${openTasks}` : ''}`);
           if (!item || item.role !== 'user' || item.hasImage || state.busy) return;
           state.editingMessageIndex = idx;
           document.getElementById('promptInput').value = item.text || '';
+          box.querySelectorAll('.message-menu-panel').forEach(menu => menu.classList.add('hidden'));
           handleSendMessage();
         });
       });
