@@ -48,6 +48,12 @@ test('rejects too many messages and excessive aggregate context', () => {
   }), ChatInputError);
   assert.throws(() => normalizeChatRequest({
     systemPrompt: 's'.repeat(12000),
-    messages: [{ role: 'user', content: 'u'.repeat(12000) }, { role: 'assistant', content: 'a'.repeat(12000) }, { role: 'user', content: 'v'.repeat(12000) }]
+    messages: [
+      { role: 'user', content: 'u'.repeat(12000) },
+      { role: 'assistant', content: 'a'.repeat(12000) },
+      { role: 'user', content: 'v'.repeat(12000) },
+      { role: 'assistant', content: 'b'.repeat(12000) },
+      { role: 'user', content: 'w'.repeat(12000) }
+    ]
   }), ChatInputError);
 });
