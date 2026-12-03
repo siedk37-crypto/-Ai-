@@ -1691,6 +1691,7 @@
           state.activePersona = q;
         }
 
+        // Classify local-memory intents before any model-backed attachment, media, URL, or research handler.
         // Smart Intent Router: in personal mode, skip slow local/web search for persona setup, roleplay, advice, or conversational follow-ups
         const memoryIntent = SadeemCore.classifyMemoryRequest(q);
         const isMemoryLookupRequest = memoryIntent !== 'none';
