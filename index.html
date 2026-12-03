@@ -2345,11 +2345,14 @@ ${openTasks}` : ''}`);
           showToast('تم حذف الرسالة وما بعدها من المحادثة الحالية.');
         });
       });
-      document.addEventListener('click', event => {
-        if (event.target.closest('#chatContainer .message-menu-panel, #chatContainer .message-menu-trigger')) return;
-        box.querySelectorAll('.message-menu-panel').forEach(menu => menu.classList.add('hidden'));
-        box.querySelectorAll('.message-menu-trigger').forEach(trigger => trigger.setAttribute('aria-expanded', 'false'));
-      });
+      if (!box.dataset.messageMenuOutsideBound) {
+        box.dataset.messageMenuOutsideBound = '1';
+        document.addEventListener('click', event => {
+          if (event.target.closest('#chatContainer .message-menu-panel, #chatContainer .message-menu-trigger')) return;
+          box.querySelectorAll('.message-menu-panel').forEach(menu => menu.classList.add('hidden'));
+          box.querySelectorAll('.message-menu-trigger').forEach(trigger => trigger.setAttribute('aria-expanded', 'false'));
+        });
+      }
       box.querySelectorAll('.edit-msg-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const idx = Number(btn.getAttribute('data-edit-msg'));
