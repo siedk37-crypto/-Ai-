@@ -624,8 +624,8 @@
                 </svg>
               </button>
 
-              <button type="button" id="sendBtn" disabled aria-label="إرسال" class="w-9 h-9 rounded-full flex items-center justify-center bg-zinc-800 text-zinc-500 transition-all duration-200 disabled:cursor-not-allowed">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <button type="button" id="sendBtn" disabled aria-label="إرسال" title="إرسال" class="w-9 h-9 rounded-full flex items-center justify-center bg-zinc-800 text-zinc-500 transition-all duration-200 disabled:cursor-not-allowed">
+                <svg id="sendBtnIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
                 </svg>
               </button>
@@ -709,6 +709,8 @@
       serverChecked: false,
       allowWeb: true,
       busy: false,
+      activeRequestController: null,
+      editingMessageIndex: null,
       lastRetrieval: null
     };
 
@@ -942,7 +944,8 @@
       const r = await fetch('/api/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: state.activeRequestController?.signal
       });
       const d = await r.json().catch(() => ({ ok: false, error: 'Server parse error' }));
       if (!r.ok || !d.ok) throw new Error(d.error || ('Server error ' + r.status));
@@ -1147,7 +1150,8 @@
             system_instruction: { parts: [{ text: effectiveSystemPrompt }] },
             contents: [{ role: 'user', parts: userParts }],
             generationConfig: { temperature: 0.25, maxOutputTokens: maxTokens }
-          })
+          }),
+          signal: state.activeRequestController?.signal
         });
         if (resp.ok) {
           const data = await resp.json();
@@ -1294,7 +1298,8 @@
       const resp = await fetch('https://api.tavily.com/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ api_key: key, query, search_depth: 'advanced', max_results: maxResults, include_answer: false })
+        body: JSON.stringify({ api_key: key, query, search_depth: 'advanced', max_results: maxResults, include_answer: false }),
+        signal: state.activeRequestController?.signal
       });
       if (!resp.ok) {
         const errTxt = await resp.text().catch(() => '');
@@ -1655,6 +1660,11 @@
       const promptInput = document.getElementById('promptInput');
       const q = (overrideText ?? promptInput.value).trim();
       if (!q && !state.attachedImage) return;
+      if (state.editingMessageIndex !== null) {
+        state.chatHistory.splice(state.editingMessageIndex);
+        state.editingMessageIndex = null;
+      }
+      state.activeRequestController = new AbortController();
 
       const allowWeb = state.allowWeb;
       const mode = state.currentMode;
@@ -2120,9 +2130,16 @@ ${openTasks}` : ''}`);
           sources: webResults
         };
       } catch (err) {
-        state.chatHistory[loadingIdx] = { role: 'assistant', text: err.message || 'حدث خطأ غير متوقع.', meta: 'تنبيه', sources: [] };
+        const wasAborted = err?.name === 'AbortError' || state.activeRequestController?.signal.aborted;
+        state.chatHistory[loadingIdx] = {
+          role: 'assistant',
+          text: wasAborted ? 'تم إيقاف الرد بناءً على طلبك.' : (err.message || 'حدث خطأ غير متوقع.'),
+          meta: wasAborted ? 'تم الإيقاف' : 'تنبيه',
+          sources: []
+        };
       } finally {
         state.busy = false;
+        state.activeRequestController = null;
         updateInputState();
         safeSet(STORAGE_KEYS.CHAT, state.chatHistory.slice(-40).map(x => x.userImage ? { ...x, userImage: '' } : x));
         saveCurrentSessionToArchive();
@@ -2220,6 +2237,16 @@ ${openTasks}` : ''}`);
               <div class="max-w-[85%] sm:max-w-[78%] rounded-2xl rounded-tr-sm bg-obsidian-surface border border-white/10 px-4 py-3 text-sm sm:text-base text-zinc-100 leading-relaxed shadow-md">
                 ${m.userImage ? `<img src="${m.userImage}" alt="صورتك المرفقة" class="w-40 max-h-48 object-cover rounded-xl border border-amberGold/30 mb-2 shadow" />` : (m.hasImage ? '<span class="text-[11px] text-amberGold block mb-1">📷 [صورة مرفقة]</span>' : '')}
                 ${formatSimpleMarkdown(m.text)}
+                <div class="relative flex justify-end mt-2 pt-1 border-t border-white/5">
+                  <button type="button" data-message-menu="${idx}" aria-label="خيارات الرسالة" aria-expanded="false" class="message-menu-trigger w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 transition" title="خيارات الرسالة">⋮</button>
+                  <div data-message-menu-panel="${idx}" class="message-menu-panel hidden absolute left-0 top-9 z-30 min-w-40 p-1.5 rounded-xl bg-[#211f1a] border border-white/10 shadow-2xl">
+                    <button type="button" data-copy-user-msg="${idx}" class="w-full text-right px-3 py-2 rounded-lg text-xs text-zinc-200 hover:bg-white/10">نسخ الرسالة</button>
+                    ${m.hasImage ? '' : `<button type="button" data-edit-msg="${idx}" class="w-full text-right px-3 py-2 rounded-lg text-xs text-zinc-200 hover:bg-white/10">تعديل الرسالة</button>
+                    <button type="button" data-retry-msg="${idx}" class="w-full text-right px-3 py-2 rounded-lg text-xs text-zinc-200 hover:bg-white/10">إعادة الإرسال</button>`}
+                    <div class="my-1 border-t border-white/10"></div>
+                    <button type="button" data-delete-from-msg="${idx}" class="w-full text-right px-3 py-2 rounded-lg text-xs text-red-300 hover:bg-red-500/10">حذف من هنا وما بعده</button>
+                  </div>
+                </div>
               </div>
             </div>`;
         }
@@ -2284,6 +2311,73 @@ ${openTasks}` : ''}`);
           </div>`;
       }).join('');
 
+      box.querySelectorAll('.message-menu-trigger').forEach(btn => {
+        btn.addEventListener('click', event => {
+          event.stopPropagation();
+          const idx = btn.getAttribute('data-message-menu');
+          const panel = box.querySelector('[data-message-menu-panel="' + idx + '"]');
+          const wasOpen = panel && !panel.classList.contains('hidden');
+          box.querySelectorAll('.message-menu-panel').forEach(menu => menu.classList.add('hidden'));
+          box.querySelectorAll('.message-menu-trigger').forEach(trigger => trigger.setAttribute('aria-expanded', 'false'));
+          if (panel && !wasOpen) {
+            panel.classList.remove('hidden');
+            btn.setAttribute('aria-expanded', 'true');
+          }
+        });
+      });
+      box.querySelectorAll('[data-copy-user-msg]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = state.chatHistory[Number(btn.getAttribute('data-copy-user-msg'))];
+          if (item) copyTextToClipboard(item.text || '');
+          box.querySelectorAll('.message-menu-panel').forEach(menu => menu.classList.add('hidden'));
+        });
+      });
+      box.querySelectorAll('[data-delete-from-msg]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-delete-from-msg'));
+          if (!Number.isInteger(idx) || !state.chatHistory[idx] || state.busy) return;
+          if (!window.confirm('سيتم حذف هذه الرسالة وكل ما بعدها من المحادثة الحالية. هل تريد المتابعة؟')) return;
+          state.chatHistory.splice(idx);
+          state.editingMessageIndex = null;
+          safeSet(STORAGE_KEYS.CHAT, state.chatHistory.slice(-40).map(x => x.userImage ? { ...x, userImage: '' } : x));
+          saveCurrentSessionToArchive();
+          renderChat();
+          showToast('تم حذف الرسالة وما بعدها من المحادثة الحالية.');
+        });
+      });
+      if (!box.dataset.messageMenuOutsideBound) {
+        box.dataset.messageMenuOutsideBound = '1';
+        document.addEventListener('click', event => {
+          if (event.target.closest('#chatContainer .message-menu-panel, #chatContainer .message-menu-trigger')) return;
+          box.querySelectorAll('.message-menu-panel').forEach(menu => menu.classList.add('hidden'));
+          box.querySelectorAll('.message-menu-trigger').forEach(trigger => trigger.setAttribute('aria-expanded', 'false'));
+        });
+      }
+      box.querySelectorAll('.edit-msg-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-edit-msg'));
+          const item = state.chatHistory[idx];
+          if (!item || item.role !== 'user' || item.hasImage || state.busy) return;
+          state.editingMessageIndex = idx;
+          const input = document.getElementById('promptInput');
+          input.value = item.text || '';
+          updateInputState();
+          input.focus();
+          box.querySelectorAll('.message-menu-panel').forEach(menu => menu.classList.add('hidden'));
+          showToast('عدّل الرسالة ثم اضغط إرسال؛ سيتم استبدال الردود التي بعدها.');
+        });
+      });
+      box.querySelectorAll('.retry-msg-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-retry-msg'));
+          const item = state.chatHistory[idx];
+          if (!item || item.role !== 'user' || item.hasImage || state.busy) return;
+          state.editingMessageIndex = idx;
+          document.getElementById('promptInput').value = item.text || '';
+          box.querySelectorAll('.message-menu-panel').forEach(menu => menu.classList.add('hidden'));
+          handleSendMessage();
+        });
+      });
       box.querySelectorAll('.copy-msg-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const item = state.chatHistory[Number(btn.getAttribute('data-copy-msg'))];
@@ -2818,7 +2912,21 @@ ${openTasks}` : ''}`);
       const sendBtn = document.getElementById('sendBtn');
       promptInput.style.height = 'auto';
       promptInput.style.height = Math.min(promptInput.scrollHeight, 144) + 'px';
-      const hasReady = !state.busy && (promptInput.value.trim().length > 0 || Boolean(state.attachedImage));
+      const sendIcon = document.getElementById('sendBtnIcon');
+      if (state.busy) {
+        sendBtn.disabled = false;
+        sendBtn.setAttribute('aria-label', 'إيقاف الرد');
+        sendBtn.title = 'إيقاف الرد';
+        sendBtn.classList.remove('bg-zinc-800', 'text-zinc-500', 'bg-amberGold', 'hover:bg-amberGold-light', 'text-obsidian');
+        sendBtn.classList.add('bg-red-600', 'hover:bg-red-500', 'text-white');
+        if (sendIcon) sendIcon.innerHTML = '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>';
+        return;
+      }
+      sendBtn.setAttribute('aria-label', 'إرسال');
+      sendBtn.title = 'إرسال';
+      sendBtn.classList.remove('bg-red-600', 'hover:bg-red-500', 'text-white');
+      if (sendIcon) sendIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18"/>';
+      const hasReady = promptInput.value.trim().length > 0 || Boolean(state.attachedImage);
       sendBtn.disabled = !hasReady;
       if (hasReady) {
         sendBtn.classList.remove('bg-zinc-800', 'text-zinc-500');
@@ -2976,7 +3084,14 @@ ${openTasks}` : ''}`);
           if (!document.getElementById('sendBtn').disabled) handleSendMessage();
         }
       });
-      document.getElementById('sendBtn').addEventListener('click', () => handleSendMessage());
+      document.getElementById('sendBtn').addEventListener('click', () => {
+        if (state.busy) {
+          state.activeRequestController?.abort();
+          showToast('جارٍ إيقاف الرد...');
+          return;
+        }
+        handleSendMessage();
+      });
 
       toolsPillBtn.addEventListener('click', e => { e.stopPropagation(); toolsMenu.classList.toggle('hidden'); });
       document.addEventListener('click', e => {

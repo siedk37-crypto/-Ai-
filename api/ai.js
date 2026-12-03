@@ -11,6 +11,14 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method not allowed' });
 
+  // Propagate a disconnected client to upstream provider requests.
+  const abortController = new AbortController();
+  req.on('aborted', () => abortController.abort());
+  res.on('close', () => {
+    if (!res.writableEnded) abortController.abort();
+  });
+  const upstreamFetch = (input, init = {}) => fetch(input, { ...init, signal: abortController.signal });
+
   const env = {
     gemini: process.env.GEMINI_API_KEY || '',
     grok: process.env.XAI_API_KEY || process.env.GROK_API_KEY || '',
@@ -43,7 +51,7 @@ module.exports = async function handler(req, res) {
 
     if (action === 'tavily_search') {
       if (!env.tavily) return res.status(400).json({ ok: false, error: 'TAVILY_API_KEY not configured on server' });
-      const r = await fetch('https://api.tavily.com/search', {
+      const r = await upstreamFetch('https://api.tavily.com/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -61,7 +69,7 @@ module.exports = async function handler(req, res) {
 
     if (action === 'tavily_extract') {
       if (!env.tavily) return res.status(400).json({ ok: false, error: 'TAVILY_API_KEY not configured on server' });
-      const r = await fetch('https://api.tavily.com/extract', {
+      const r = await upstreamFetch('https://api.tavily.com/extract', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -79,7 +87,7 @@ module.exports = async function handler(req, res) {
     if (action === 'embed') {
       if (!env.gemini) return res.status(400).json({ ok: false, error: 'GEMINI_API_KEY not configured' });
       for (const m of ['gemini-embedding-001', 'gemini-embedding-2']) {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:embedContent?key=${encodeURIComponent(env.gemini)}`, {
+        const r = await upstreamFetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:embedContent?key=${encodeURIComponent(env.gemini)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -98,7 +106,7 @@ module.exports = async function handler(req, res) {
     if (action === 'tts') {
       if (!env.gemini) return res.status(400).json({ ok: false, error: 'GEMINI_API_KEY not configured' });
       for (const m of ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-2.5-flash-preview-tts']) {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(env.gemini)}`, {
+        const r = await upstreamFetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(env.gemini)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -132,7 +140,7 @@ module.exports = async function handler(req, res) {
         ];
         for (const im of nanoModels) {
           try {
-            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${im}:generateContent?key=${encodeURIComponent(env.gemini)}`, {
+            const r = await upstreamFetch(`https://generativelanguage.googleapis.com/v1beta/models/${im}:generateContent?key=${encodeURIComponent(env.gemini)}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -164,7 +172,7 @@ module.exports = async function handler(req, res) {
       // Automatic Failover to Hugging Face FLUX.1-schnell for text-to-image when Nano Banana returns 429/unavailable
       if (env.hf && !(refImg && refImg.base64)) {
         try {
-          const hfResp = await fetch('https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell', {
+          const hfResp = await upstreamFetch('https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell', {
             method: 'POST',
             headers: {
               'Authorization': `Bearer ${env.hf}`,
@@ -204,7 +212,7 @@ module.exports = async function handler(req, res) {
       if (env.gemini) {
         for (const vm of ['veo-3.0-generate-preview', 'veo-2.0-generate-001']) {
           try {
-            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${vm}:predictLongRunning?key=${encodeURIComponent(env.gemini)}`, {
+            const r = await upstreamFetch(`https://generativelanguage.googleapis.com/v1beta/models/${vm}:predictLongRunning?key=${encodeURIComponent(env.gemini)}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -231,7 +239,7 @@ module.exports = async function handler(req, res) {
     if (action === 'video_status') {
       if (!env.gemini || !body.operationName) return res.status(400).json({ ok: false, error: 'Missing operationName' });
       const opUrl = `https://generativelanguage.googleapis.com/v1beta/${body.operationName}?key=${encodeURIComponent(env.gemini)}`;
-      const r = await fetch(opUrl);
+      const r = await upstreamFetch(opUrl);
       const d = await r.json().catch(() => ({}));
       if (!r.ok) return res.status(r.status).json({ ok: false, error: d.error?.message || 'Status check failed' });
       const uri = d.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri || '';
@@ -261,7 +269,7 @@ module.exports = async function handler(req, res) {
 
           const geminiModels = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
           for (const gm of geminiModels) {
-            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent?key=${encodeURIComponent(env.gemini)}`, {
+            const r = await upstreamFetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent?key=${encodeURIComponent(env.gemini)}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -287,7 +295,7 @@ module.exports = async function handler(req, res) {
 
       if (provider === 'grok' && env.grok && !hasMedia) {
         try {
-          const r = await fetch('https://api.x.ai/v1/chat/completions', {
+          const r = await upstreamFetch('https://api.x.ai/v1/chat/completions', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${env.grok}` },
             body: JSON.stringify({
@@ -318,7 +326,7 @@ module.exports = async function handler(req, res) {
                   { type: 'image_url', image_url: { url: `data:${imageObj.mimeType};base64,${imageObj.base64}` } }
                 ]
               : userPrompt;
-            const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            const r = await upstreamFetch('https://openrouter.ai/api/v1/chat/completions', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -349,7 +357,7 @@ module.exports = async function handler(req, res) {
 
       if (provider === 'groq' && env.groq && !hasMedia) {
         try {
-          const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          const r = await upstreamFetch('https://api.groq.com/openai/v1/chat/completions', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${env.groq}` },
             body: JSON.stringify({
@@ -373,7 +381,7 @@ module.exports = async function handler(req, res) {
           const content = imageObj?.base64 && imageObj?.mimeType?.startsWith('image/')
             ? [{ type: 'text', text: userPrompt }, { type: 'image_url', image_url: { url: `data:${imageObj.mimeType};base64,${imageObj.base64}` } }]
             : userPrompt;
-          const r = await fetch('https://api.openai.com/v1/chat/completions', {
+          const r = await upstreamFetch('https://api.openai.com/v1/chat/completions', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${env.openai}` },
             body: JSON.stringify({
