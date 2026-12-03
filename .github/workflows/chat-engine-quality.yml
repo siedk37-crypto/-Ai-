@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - main
+      - feat/sadeem-chat-engine-v1
     paths:
       - "api/chat.js"
       - "server/chat-engine/**"
