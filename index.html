@@ -176,6 +176,7 @@
       <button type="button" data-tab="tasks" class="tab-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-300 hover:bg-white/[0.05] transition-all flex items-center justify-between"><span>✓ المهام والملاحظات</span></button>
       <button type="button" data-tab="files" class="tab-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-300 hover:bg-white/[0.05] transition-all flex items-center justify-between"><span>📚 الملفات وقاعدة المعرفة</span></button>
       <button type="button" data-tab="memory" class="tab-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-300 hover:bg-white/[0.05] transition-all flex items-center justify-between"><span>🧠 مراجعة الذاكرة</span></button>
+      <button type="button" data-tab="studio" class="tab-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-300 hover:bg-white/[0.05] transition-all flex items-center justify-between"><span>🎬 استوديو سَديم</span></button>
 
       <!-- Hidden compatibility counters -->
       <span id="tasksCountBadge" class="hidden">0</span>
@@ -473,6 +474,34 @@
         </div>
         <div id="pendingList" class="flex flex-col gap-3"></div>
       </div>
+    </section>
+
+    <!-- PANEL: CREATIVE STUDIO HUB -->
+    <section id="tab-studio" class="tab-panel hidden mx-auto w-full max-w-3xl flex-col gap-4 pt-2 pb-10">
+      <div class="rounded-3xl bg-obsidian-surface/90 border border-obsidian-border p-4 sm:p-5 flex flex-col gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">🎬</span>
+          <div>
+            <h2 class="text-base font-bold text-white">استوديو سَديم</h2>
+            <p class="text-xs text-zinc-400">اختار نوع الشغل، وسَديم هيكمل معاك من خلال أدوات الإنشاء الموجودة.</p>
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button type="button" data-studio-prompt="أنشئ لي ريلز احترافي عن [اكتب الموضوع]، يشمل الفكرة والسيناريو وتقسيم المشاهد والبرومبتات البصرية." class="text-right rounded-2xl bg-obsidian-surface border border-obsidian-border hover:border-amberGold/40 p-4 flex flex-col gap-2">
+          <span class="text-2xl">🎞️</span><span class="text-sm font-bold text-white">إنشاء ريلز</span><span class="text-xs text-zinc-400">فكرة وسيناريو ومشاهد وبرومبتات</span>
+        </button>
+        <button type="button" data-studio-prompt="صمم لي صورة احترافية عن [اكتب الوصف] بأسلوب بصري مناسب للنشر." class="text-right rounded-2xl bg-obsidian-surface border border-obsidian-border hover:border-amberGold/40 p-4 flex flex-col gap-2">
+          <span class="text-2xl">🖼️</span><span class="text-sm font-bold text-white">إنشاء صورة</span><span class="text-xs text-zinc-400">تصميم بصري أو صورة إعلانية</span>
+        </button>
+        <button type="button" data-studio-prompt="اكتب لي بودكاست حواري عن [اكتب الموضوع] مع توزيع الأدوار ونص جاهز للتسجيل." class="text-right rounded-2xl bg-obsidian-surface border border-obsidian-border hover:border-amberGold/40 p-4 flex flex-col gap-2">
+          <span class="text-2xl">🎙️</span><span class="text-sm font-bold text-white">بودكاست وصوت</span><span class="text-xs text-zinc-400">حوار أو تعليق صوتي</span>
+        </button>
+        <button type="button" data-studio-prompt="حلل هذا الفيديو/الصورة واقترح تحسينات إنتاجية ومشاهد بديلة." class="text-right rounded-2xl bg-obsidian-surface border border-obsidian-border hover:border-amberGold/40 p-4 flex flex-col gap-2">
+          <span class="text-2xl">✨</span><span class="text-sm font-bold text-white">تحليل وتطوير</span><span class="text-xs text-zinc-400">تحسين فكرة أو مادة موجودة</span>
+        </button>
+      </div>
+      <p class="text-[11px] text-zinc-500 px-1">ملاحظة: الاستوديو هنا نقطة دخول موحّدة لمسارات الإنشاء الحالية، وليس محرر فيديو زمنيًا مستقلاً.</p>
     </section>
 
     <!-- PANEL 6: ACCOUNT & PREFERENCES (Clean Customer View) -->
@@ -1683,6 +1712,21 @@
       renderChat();
 
       try {
+        const navigationIntent = window.SadeemCore && typeof window.SadeemCore.classifyNavigationIntent === 'function'
+          ? window.SadeemCore.classifyNavigationIntent(q)
+          : null;
+        if (navigationIntent) {
+          switchTab(navigationIntent);
+          const destinationNames = { files: 'الملفات وقاعدة المعرفة', memory: 'مراجعة الذاكرة', studio: 'استوديو سَديم', library: 'مكتبة الصور والميديا', assistants: 'مساعدي سَديم', skills: 'المهارات والتخصيص', plugins: 'الأدوات والخدمات', tasks: 'المهام والملاحظات' };
+          state.chatHistory[loadingIdx] = {
+            role: 'assistant',
+            text: `فتحت لك قسم **${destinationNames[navigationIntent] || navigationIntent}**. تقدر تتعامل معاه من هنا، أو تطلب مني أي إجراء عليه بصياغتك الطبيعية.`,
+            meta: 'تنقّل داخل التطبيق',
+            sources: []
+          };
+          return;
+        }
+
         const activeSkillsTxt = state.skills.filter(s => s.enabled).map(s => `- [${s.name}]: ${s.prompt}`).join('\n');
         const relevantFacts = window.SadeemCore && typeof window.SadeemCore.selectRelevantFacts === 'function'
           ? window.SadeemCore.selectRelevantFacts(state.learnedFacts, q, 6)
@@ -2883,7 +2927,7 @@ ${openTasks}` : ''}`);
         bottomBar.classList.add('hidden');
         backBtn.classList.remove('hidden');
       }
-      const subNames = { chat: state.activeAssistant ? (state.activeAssistant.emoji + ' ' + state.activeAssistant.name) : 'دردشة', library: 'المكتبة', assistants: 'مساعدي سَديم', skills: 'المهارات', plugins: 'الأدوات والخدمات', tasks: 'المهام والملاحظات', files: 'قاعدة المعرفة والملفات', memory: 'مراجعة الذاكرة', settings: 'حسابي' };
+      const subNames = { chat: state.activeAssistant ? (state.activeAssistant.emoji + ' ' + state.activeAssistant.name) : 'دردشة', library: 'المكتبة', assistants: 'مساعدي سَديم', skills: 'المهارات', plugins: 'الأدوات والخدمات', tasks: 'المهام والملاحظات', files: 'قاعدة المعرفة والملفات', memory: 'مراجعة الذاكرة', studio: 'استوديو سَديم', settings: 'حسابي' };
       const subEl = document.getElementById('headerTabSubtitle');
       if (subEl) subEl.textContent = subNames[tabName] || 'دردشة';
       const activeBottom = (tabName === 'skills' || tabName === 'memory') ? 'files' : tabName;
@@ -3017,6 +3061,18 @@ ${openTasks}` : ''}`);
 
       document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
+      });
+      const studioEntry = document.getElementById('menuOpenStudioBtn');
+      if (studioEntry) studioEntry.addEventListener('click', () => switchTab('studio'));
+      document.querySelectorAll('[data-studio-prompt]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const prompt = document.getElementById('promptInput');
+          if (!prompt) return;
+          prompt.value = btn.getAttribute('data-studio-prompt') || '';
+          switchTab('chat');
+          updateInputState();
+          prompt.focus();
+        });
       });
       const approvedMemorySearch = document.getElementById('approvedMemorySearch');
       if (approvedMemorySearch) approvedMemorySearch.addEventListener('input', () => renderApprovedMemoryList(approvedMemorySearch.value));
