@@ -74,6 +74,8 @@ test('routes explicit natural-language navigation requests to existing app secti
     ['افتح المهارات والتخصيص', 'skills'],
     ['افتح الأدوات والخدمات', 'plugins'],
     ['روح للمهام', 'tasks'],
+    ['روح للمهام', 'tasks'],
+    ['افتحلي قسم الملفات', 'files'],
     ['افتح مساعدي سَديم', 'assistants'],
     ['أنا عايز الاستوديو', 'studio'],
     ['محتاج الملفات', 'files'],
