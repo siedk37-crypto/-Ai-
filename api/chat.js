@@ -18,6 +18,11 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
+  // Keep the new engine dormant until an operator explicitly enables it.
+  if (process.env.SADEEM_CHAT_ENGINE_ENABLED !== 'true') {
+    return res.status(404).json({ ok: false, error: 'Chat Engine is not enabled' });
+  }
+
   let body;
   try {
     body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
