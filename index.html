@@ -2237,10 +2237,10 @@ ${openTasks}` : ''}`);
               <div class="max-w-[85%] sm:max-w-[78%] rounded-2xl rounded-tr-sm bg-obsidian-surface border border-white/10 px-4 py-3 text-sm sm:text-base text-zinc-100 leading-relaxed shadow-md">
                 ${m.userImage ? `<img src="${m.userImage}" alt="صورتك المرفقة" class="w-40 max-h-48 object-cover rounded-xl border border-amberGold/30 mb-2 shadow" />` : (m.hasImage ? '<span class="text-[11px] text-amberGold block mb-1">📷 [صورة مرفقة]</span>' : '')}
                 ${formatSimpleMarkdown(m.text)}
-                <div class="flex items-center gap-1.5 mt-2 pt-1 border-t border-white/5">
+                ${m.hasImage ? '' : `<div class="flex items-center gap-1.5 mt-2 pt-1 border-t border-white/5">
                   <button type="button" data-edit-msg="${idx}" class="edit-msg-btn text-[11px] px-2 py-1 rounded-lg text-zinc-400 hover:text-amberGold hover:bg-white/5">تعديل</button>
-                  ${m.hasImage ? '' : `<button type="button" data-retry-msg="${idx}" class="retry-msg-btn text-[11px] px-2 py-1 rounded-lg text-zinc-400 hover:text-amberGold hover:bg-white/5">إعادة المحاولة</button>`}
-                </div>
+                  <button type="button" data-retry-msg="${idx}" class="retry-msg-btn text-[11px] px-2 py-1 rounded-lg text-zinc-400 hover:text-amberGold hover:bg-white/5">إعادة المحاولة</button>
+                </div>`}
               </div>
             </div>`;
         }
