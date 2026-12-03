@@ -78,6 +78,8 @@ test('routes explicit natural-language navigation requests to existing app secti
     ['افتحلي قسم الملفات', 'files'],
     ['روح للملفات', 'files'],
     ['افتح مساعدي سَديم', 'assistants'],
+    ['افتح سجل الدردشة', 'sessions'],
+    ['فين المحادثات السابقة؟', 'sessions'],
     ['أنا عايز الاستوديو', 'studio'],
     ['محتاج الملفات', 'files'],
     ['وريني الذاكرة المحلية', 'memory']
