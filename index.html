@@ -1716,8 +1716,9 @@
           ? window.SadeemCore.classifyNavigationIntent(q)
           : null;
         if (navigationIntent) {
-          switchTab(navigationIntent);
-          const destinationNames = { files: 'الملفات وقاعدة المعرفة', memory: 'مراجعة الذاكرة', studio: 'استوديو سَديم', library: 'مكتبة الصور والميديا', assistants: 'مساعدي سَديم', skills: 'المهارات والتخصيص', plugins: 'الأدوات والخدمات', tasks: 'المهام والملاحظات' };
+          if (navigationIntent === 'sessions') { switchTab('chat'); openDrawer(); }
+          else switchTab(navigationIntent);
+          const destinationNames = { files: 'الملفات وقاعدة المعرفة', memory: 'مراجعة الذاكرة', studio: 'استوديو سَديم', library: 'مكتبة الصور والميديا', assistants: 'مساعدي سَديم', skills: 'المهارات والتخصيص', plugins: 'الأدوات والخدمات', tasks: 'المهام والملاحظات', sessions: 'سجل المحادثات' };
           state.chatHistory[loadingIdx] = {
             role: 'assistant',
             text: `فتحت لك قسم **${destinationNames[navigationIntent] || navigationIntent}**. تقدر تتعامل معاه من هنا، أو تطلب مني أي إجراء عليه بصياغتك الطبيعية.`,
