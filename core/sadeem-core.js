@@ -125,7 +125,7 @@
       ['assistants', /(?:مساعدي|المساعدين|المساعدات)/],
       ['skills', /(?:المهارات|التخصيص)/],
       ['plugins', /(?:الادوات|الخدمات|الاضافات)/],
-      ['tasks', /(?:المهام|الملاحظات|التذكيرات)/]
+      ['tasks', /(?:المهام|للمهام|مهام|الملاحظات|للملاحظات|التذكيرات)/]
     ];
     const matches = destinations.filter(([, pattern]) => pattern.test(value)).map(([tab]) => tab);
     return matches.length === 1 ? matches[0] : null;
