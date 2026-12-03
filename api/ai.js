@@ -18,7 +18,9 @@ module.exports = async function handler(req, res) {
     openai: process.env.OPENAI_API_KEY || '',
     tavily: process.env.TAVILY_API_KEY || '',
     hf: process.env.HF_TOKEN || process.env.HUGGINGFACE_TOKEN || '',
-    openrouter: process.env.OPENROUTER_API_KEY || ''
+    openrouter: process.env.OPENROUTER_API_KEY || '',
+    // Backward-compatible alias for the existing Vercel variable named `Deep`.
+    deepseek: process.env.DEEPSEEK_API_KEY || process.env.Deep || ''
   };
 
   try {
@@ -36,6 +38,7 @@ module.exports = async function handler(req, res) {
           tavily: Boolean(env.tavily),
           hf_image: Boolean(env.hf),
           openrouter: Boolean(env.openrouter),
+          deepseek: Boolean(env.deepseek),
           video: Boolean(env.gemini)
         }
       });
@@ -248,7 +251,11 @@ module.exports = async function handler(req, res) {
 
     const order = hasMedia
       ? ['gemini', 'openai', 'openrouter', 'grok', 'groq']
-      : (routeHint === 'grok' ? ['grok', 'openrouter', 'gemini', 'groq', 'openai'] : ['gemini', 'openrouter', 'grok', 'groq', 'openai']);
+      : (routeHint === 'deepseek'
+          ? ['deepseek', 'gemini', 'openrouter', 'grok', 'groq', 'openai']
+          : routeHint === 'grok'
+            ? ['grok', 'openrouter', 'gemini', 'deepseek', 'groq', 'openai']
+            : ['gemini', 'deepseek', 'openrouter', 'grok', 'groq', 'openai']);
 
     const errors = [];
 
@@ -283,6 +290,38 @@ module.exports = async function handler(req, res) {
             }
           }
         } catch (e) { errors.push('gemini: ' + e.message); }
+      }
+
+      if (provider === 'deepseek' && env.deepseek && !hasMedia) {
+        try {
+          const r = await fetch('https://api.deepseek.com/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${env.deepseek}`
+            },
+            body: JSON.stringify({
+              model: 'deepseek-flash',
+              messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userPrompt }
+              ],
+              max_tokens: maxTokens,
+              temperature: 0.3,
+              thinking: { type: 'disabled' },
+              stream: false
+            })
+          });
+          if (r.ok) {
+            const d = await r.json();
+            const text = (d.choices?.[0]?.message?.content || '').trim();
+            if (text) return res.status(200).json({ ok: true, text, provider: 'DeepSeek (deepseek-flash)' });
+            errors.push('deepseek: empty response');
+          } else {
+            const detail = await r.text().catch(() => '');
+            errors.push('deepseek HTTP ' + r.status + (detail ? ': ' + detail.slice(0, 220) : ''));
+          }
+        } catch (e) { errors.push('deepseek: ' + e.message); }
       }
 
       if (provider === 'grok' && env.grok && !hasMedia) {
