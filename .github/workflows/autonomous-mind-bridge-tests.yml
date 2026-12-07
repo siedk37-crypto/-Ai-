@@ -1,0 +1,32 @@
+name: Sadeem Autonomous Mind Bridge Tests
+
+on:
+  push:
+    branches:
+      - feat/autonomous-mind-bridge
+    paths:
+      - "api/autonomous-mind.js"
+      - "server/autonomous-mind/**"
+      - "tests/autonomous-mind/**"
+      - ".github/workflows/autonomous-mind-bridge-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bridge-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check bridge JavaScript syntax
+        run: |
+          node --check api/autonomous-mind.js
+          node --check server/autonomous-mind/client.js
+          node --check server/autonomous-mind/plan-schema.js
+          node --check tests/autonomous-mind/bridge.test.js
+      - name: Run bridge tests
+        run: node --test tests/autonomous-mind/*.test.js
