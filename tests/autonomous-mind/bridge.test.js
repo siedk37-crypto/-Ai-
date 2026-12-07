@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const { validateExecutionResult } = require('../../server/autonomous-mind/plan-schema');
 const { createAutonomousMindClient } = require('../../server/autonomous-mind/client');
 
@@ -89,4 +92,16 @@ test('API handler exposes the bridge through POST and returns normalized JSON', 
     if (previousToken === undefined) delete process.env.AUTONOMOUS_MIND_API_TOKEN;
     else process.env.AUTONOMOUS_MIND_API_TOKEN = previousToken;
   }
+});
+
+
+test('chat UI exposes explicit one-shot execution and preserves ordinary chat as default', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
+  assert.match(html, /id="autonomousMindBtn"/);
+  assert.match(html, /state\.autonomousMindMode = false/);
+  assert.match(html, /fetch\('\/api\/autonomous-mind'/);
+  assert.match(html, /evaluation\.success/);
+  const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
+  assert.ok(scripts.length > 0, 'expected inline scripts in index.html');
+  for (const match of scripts) new vm.Script(match[1]);
 });
