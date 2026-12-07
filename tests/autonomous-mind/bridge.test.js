@@ -101,7 +101,7 @@ test('chat UI exposes explicit one-shot execution and preserves ordinary chat as
   assert.match(html, /state\.autonomousMindMode = false/);
   assert.match(html, /fetch\('\/api\/autonomous-mind'/);
   assert.match(html, /evaluation\.success/);
-  const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
+  const scripts = html.split('<script>').slice(1).map(block => block.split('</script>')[0]).filter(Boolean);
   assert.ok(scripts.length > 0, 'expected inline scripts in index.html');
-  for (const match of scripts) new vm.Script(match[1]);
+  for (const script of scripts) new vm.Script(script);
 });
