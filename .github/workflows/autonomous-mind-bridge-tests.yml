@@ -1,6 +1,15 @@
 name: Sadeem Autonomous Mind Bridge Tests
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "index.html"
+      - "api/autonomous-mind.js"
+      - "server/autonomous-mind/**"
+      - "tests/autonomous-mind/**"
+      - ".github/workflows/autonomous-mind-bridge-tests.yml"
   push:
     branches:
       - feat/autonomous-mind-bridge
