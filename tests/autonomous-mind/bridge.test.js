@@ -57,3 +57,36 @@ test('client rejects unconfigured service and malformed upstream JSON', async ()
   });
   await assert.rejects(malformed.executeGoal({ objective: 'valid objective' }), /plan_id/);
 });
+
+
+test('API handler exposes the bridge through POST and returns normalized JSON', async () => {
+  const handler = require('../../api/autonomous-mind');
+  const previousUrl = process.env.AUTONOMOUS_MIND_API_URL;
+  const previousToken = process.env.AUTONOMOUS_MIND_API_TOKEN;
+  const previousFetch = global.fetch;
+  process.env.AUTONOMOUS_MIND_API_URL = 'https://mind.example';
+  process.env.AUTONOMOUS_MIND_API_TOKEN = 'server-secret';
+  global.fetch = async () => ({ ok: true, status: 200, json: async () => valid });
+
+  const response = {
+    headers: {},
+    statusCode: 200,
+    setHeader(name, value) { this.headers[name] = value; },
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; }
+  };
+
+  try {
+    await handler({ method: 'POST', body: { objective: 'calculate 2 + 2' } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.ok, true);
+    assert.equal(response.body.result.plan_id, 'plan-1');
+    assert.equal(response.headers['Cache-Control'], 'no-store');
+  } finally {
+    global.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.AUTONOMOUS_MIND_API_URL;
+    else process.env.AUTONOMOUS_MIND_API_URL = previousUrl;
+    if (previousToken === undefined) delete process.env.AUTONOMOUS_MIND_API_TOKEN;
+    else process.env.AUTONOMOUS_MIND_API_TOKEN = previousToken;
+  }
+});
