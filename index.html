@@ -594,6 +594,8 @@
               </label>
               <input id="chatImageInput" type="file" accept="image/*,audio/*,video/*,.pdf,.txt,.md,.json" class="hidden" />
 
+              <input id="executionPinInput" type="password" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="256" placeholder="رمز التنفيذ" aria-label="رمز تنفيذ الهدف" class="hidden w-28 sm:w-36 h-9 px-3 rounded-full bg-white/[0.04] border border-amberGold/30 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-amberGold" />
+
               <button type="button" id="autonomousMindBtn" aria-pressed="false" title="تفعيل تنفيذ الهدف عبر العقل المستقل" class="h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold text-zinc-300 bg-white/[0.04] border border-white/[0.07] hover:border-amberGold/35 transition-all active:scale-95">🧠 <span>تنفيذ هدف</span></button>
 
               <button type="button" id="toolsPillBtn" class="h-9 px-3.5 rounded-full flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-300 hover:text-amber-200 bg-white/[0.04] hover:bg-amberGold/10 border border-white/[0.07] hover:border-amberGold/35 transition-all active:scale-95">
@@ -1646,6 +1648,13 @@
       if (!q && !state.attachedImage) return;
 
       const executeAutonomous = state.autonomousMindMode;
+      const executionPinInput = document.getElementById('executionPinInput');
+      const executionPin = executeAutonomous && executionPinInput ? executionPinInput.value : '';
+      if (executeAutonomous && !executionPin) {
+        showToast('أدخل رمز التنفيذ أولًا.');
+        if (executionPinInput) executionPinInput.focus();
+        return;
+      }
       if (executeAutonomous) {
         state.autonomousMindMode = false;
         const executeBtn = document.getElementById('autonomousMindBtn');
@@ -1653,6 +1662,10 @@
           executeBtn.setAttribute('aria-pressed', 'false');
           executeBtn.classList.remove('bg-amberGold/15', 'border-amberGold/50', 'text-amberGold-light');
           executeBtn.classList.add('bg-white/[0.04]', 'border-white/[0.07]', 'text-zinc-300');
+        }
+        if (executionPinInput) {
+          executionPinInput.value = '';
+          executionPinInput.classList.add('hidden');
         }
       }
 
@@ -1692,6 +1705,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               objective: q,
+              execution_pin: executionPin,
               context: { conversation_context: histCtx.slice(-5000), user_profile: String(state.profile || '').slice(0, 1000) },
               max_steps: 6
             })
@@ -2936,6 +2950,12 @@ ${openTasks}` : ''}`);
       if (autonomousMindBtn) {
         autonomousMindBtn.addEventListener('click', () => {
           state.autonomousMindMode = !state.autonomousMindMode;
+          const executionPinInput = document.getElementById('executionPinInput');
+          if (executionPinInput) {
+            executionPinInput.classList.toggle('hidden', !state.autonomousMindMode);
+            if (!state.autonomousMindMode) executionPinInput.value = '';
+            else executionPinInput.focus();
+          }
           autonomousMindBtn.setAttribute('aria-pressed', String(state.autonomousMindMode));
           autonomousMindBtn.classList.toggle('bg-amberGold/15', state.autonomousMindMode);
           autonomousMindBtn.classList.toggle('border-amberGold/50', state.autonomousMindMode);
