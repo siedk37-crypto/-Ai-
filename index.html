@@ -1663,6 +1663,10 @@
           executeBtn.classList.remove('bg-amberGold/15', 'border-amberGold/50', 'text-amberGold-light');
           executeBtn.classList.add('bg-white/[0.04]', 'border-white/[0.07]', 'text-zinc-300');
         }
+        if (executionPinInput) {
+          executionPinInput.value = '';
+          executionPinInput.classList.add('hidden');
+        }
       }
 
       const allowWeb = state.allowWeb;
