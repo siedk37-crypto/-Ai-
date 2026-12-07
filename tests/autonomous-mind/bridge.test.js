@@ -1,0 +1,59 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { validateExecutionResult } = require('../../server/autonomous-mind/plan-schema');
+const { createAutonomousMindClient } = require('../../server/autonomous-mind/client');
+
+const valid = {
+  episode_id: 'ep-1',
+  goal_id: 'goal-1',
+  plan_id: 'plan-1',
+  evaluation: { success: true, score: 1, completed_steps: 1, total_steps: 1 },
+  steps: [{ step_index: 0, tool_name: 'math_evaluate', status: 'completed', output: 4 }]
+};
+
+test('schema accepts a valid execution result and returns a safe normalized object', () => {
+  const result = validateExecutionResult(valid);
+  assert.equal(result.episode_id, 'ep-1');
+  assert.equal(result.plan_id, 'plan-1');
+  assert.equal(result.steps.length, 1);
+});
+
+test('schema rejects missing identifiers, malformed evaluation, and malformed steps', () => {
+  assert.throws(() => validateExecutionResult({ ...valid, episode_id: '' }), /episode_id/);
+  assert.throws(() => validateExecutionResult({ ...valid, evaluation: { success: 'yes', score: 1 } }), /evaluation/);
+  assert.throws(() => validateExecutionResult({ ...valid, steps: [{}] }), /steps/);
+});
+
+test('client sends server-side bearer credentials and normalized JSON request', async () => {
+  let captured;
+  const client = createAutonomousMindClient({
+    baseUrl: 'https://mind.example/',
+    token: 'secret-test-token',
+    fetchImpl: async (url, options) => {
+      captured = { url, options };
+      return { ok: true, status: 200, json: async () => valid };
+    }
+  });
+  const result = await client.executeGoal({ objective: '  calculate 2 + 2  ', max_steps: 99 });
+  assert.equal(captured.url, 'https://mind.example/goals/execute');
+  assert.equal(captured.options.headers.Authorization, 'Bearer secret-test-token');
+  assert.deepEqual(JSON.parse(captured.options.body), {
+    objective: 'calculate 2 + 2', context: {}, max_steps: 20
+  });
+  assert.equal(result.plan_id, 'plan-1');
+});
+
+test('client rejects unconfigured service and malformed upstream JSON', async () => {
+  await assert.rejects(
+    createAutonomousMindClient({ baseUrl: '', token: '' }).executeGoal({ objective: 'valid objective' }),
+    /not configured/
+  );
+  const malformed = createAutonomousMindClient({
+    baseUrl: 'https://mind.example',
+    token: 'secret',
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ episode_id: 'missing' }) })
+  });
+  await assert.rejects(malformed.executeGoal({ objective: 'valid objective' }), /plan_id/);
+});
