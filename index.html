@@ -594,6 +594,8 @@
               </label>
               <input id="chatImageInput" type="file" accept="image/*,audio/*,video/*,.pdf,.txt,.md,.json" class="hidden" />
 
+              <button type="button" id="autonomousMindBtn" aria-pressed="false" title="تفعيل تنفيذ الهدف عبر العقل المستقل" class="h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold text-zinc-300 bg-white/[0.04] border border-white/[0.07] hover:border-amberGold/35 transition-all active:scale-95">🧠 <span>تنفيذ هدف</span></button>
+
               <button type="button" id="toolsPillBtn" class="h-9 px-3.5 rounded-full flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-300 hover:text-amber-200 bg-white/[0.04] hover:bg-amberGold/10 border border-white/[0.07] hover:border-amberGold/35 transition-all active:scale-95">
                 <svg class="w-4 h-4 text-amberGold" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
@@ -694,7 +696,8 @@
       serverChecked: false,
       allowWeb: true,
       busy: false,
-      lastRetrieval: null
+      lastRetrieval: null,
+      autonomousMindMode: false
     };
 
     function safeGet(key, fallback) {
@@ -1642,6 +1645,17 @@
       const q = (overrideText ?? promptInput.value).trim();
       if (!q && !state.attachedImage) return;
 
+      const executeAutonomous = state.autonomousMindMode;
+      if (executeAutonomous) {
+        state.autonomousMindMode = false;
+        const executeBtn = document.getElementById('autonomousMindBtn');
+        if (executeBtn) {
+          executeBtn.setAttribute('aria-pressed', 'false');
+          executeBtn.classList.remove('bg-amberGold/15', 'border-amberGold/50', 'text-amberGold-light');
+          executeBtn.classList.add('bg-white/[0.04]', 'border-white/[0.07]', 'text-zinc-300');
+        }
+      }
+
       const allowWeb = state.allowWeb;
       const mode = state.currentMode;
       const imgPayload = state.attachedImage ? { ...state.attachedImage } : null;
@@ -1667,6 +1681,51 @@
           + (factsTxt ? `\nحقائق محفوظة عن المستخدم:\n${factsTxt}` : '')
           + (activeSkillsTxt ? `\nالمهارات المفعّلة التي يجب الالتزام بها:\n${activeSkillsTxt}` : '');
         const openTasks = state.tasks.filter(t => !t.done).map((t, i) => `${i + 1}. ${t.text}`).join('\n');
+
+        // Explicit one-shot execution mode; normal chat is unchanged by default.
+        if (executeAutonomous) {
+          if (imgPayload) throw new Error('وضع تنفيذ الهدف يقبل وصفًا نصيًا فقط حاليًا. أزل المرفق ثم أعد المحاولة.');
+          state.chatHistory[loadingIdx].text = 'العقل المستقل يخطط وينفذ الهدف الآن...';
+          renderChat();
+          const response = await fetch('/api/autonomous-mind', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              objective: q,
+              context: { conversation_context: histCtx.slice(-5000), user_profile: String(state.profile || '').slice(0, 1000) },
+              max_steps: 6
+            })
+          });
+          const payload = await response.json().catch(() => null);
+          if (!response.ok || !payload || payload.ok !== true || !payload.result) {
+            throw new Error(payload && payload.error ? payload.error : 'تعذر استلام نتيجة العقل المستقل.');
+          }
+          const result = payload.result;
+          const evaluation = result.evaluation || {};
+          const stepLines = (result.steps || []).map((step, index) => {
+            const output = step.output === undefined || step.output === null
+              ? ''
+              : ' — `' + JSON.stringify(step.output).slice(0, 700) + '`';
+            return (index + 1) + '. **' + (step.tool_name || 'خطوة') + '** — ' + (step.status || 'غير محدد') + output;
+          });
+          const summary = [
+            evaluation.success ? '## اكتمل تنفيذ الهدف' : '## انتهى التنفيذ دون نجاح كامل',
+            evaluation.summary || '',
+            '- التقييم: ' + (evaluation.score ?? 'غير متاح'),
+            '- المصدر التخطيطي: ' + (result.planner_source || 'غير محدد'),
+            '- رقم الحلقة: ' + (result.episode_id || 'غير متاح'),
+            '',
+            '### خطوات التنفيذ',
+            ...(stepLines.length ? stepLines : ['لم يُرجع العقل المستقل خطوات تنفيذ.'])
+          ].filter(Boolean).join('\n');
+          state.chatHistory[loadingIdx] = {
+            role: 'assistant',
+            text: summary,
+            meta: 'العقل المستقل · تنفيذ هدف',
+            sources: []
+          };
+          return;
+        }
 
         // Conversational Image Editing when user attaches an image and asks to edit/change it
         const isPureVisionQuestion = /(?:اقرأ|اقرا|اشرح|حلل|ترجم|لخص|لخّص|ما هو|ما هي|من هذا|ايه اللي|إيه اللي|مكتوب|سعر|كام)/i.test(q);
@@ -2871,6 +2930,22 @@ ${openTasks}` : ''}`);
           if (pi) { pi.focus(); showToast('الصق الرابط في خانة الكتابة بالأسفل واضغط إرسال'); }
         });
       });
+
+      // One-shot Autonomous Mind execution toggle; chat remains the default.
+      const autonomousMindBtn = document.getElementById('autonomousMindBtn');
+      if (autonomousMindBtn) {
+        autonomousMindBtn.addEventListener('click', () => {
+          state.autonomousMindMode = !state.autonomousMindMode;
+          autonomousMindBtn.setAttribute('aria-pressed', String(state.autonomousMindMode));
+          autonomousMindBtn.classList.toggle('bg-amberGold/15', state.autonomousMindMode);
+          autonomousMindBtn.classList.toggle('border-amberGold/50', state.autonomousMindMode);
+          autonomousMindBtn.classList.toggle('text-amberGold-light', state.autonomousMindMode);
+          autonomousMindBtn.classList.toggle('bg-white/[0.04]', !state.autonomousMindMode);
+          autonomousMindBtn.classList.toggle('border-white/[0.07]', !state.autonomousMindMode);
+          autonomousMindBtn.classList.toggle('text-zinc-300', !state.autonomousMindMode);
+          showToast(state.autonomousMindMode ? 'وضع تنفيذ الهدف مفعّل للرسالة التالية فقط.' : 'تم الرجوع إلى الدردشة العادية.');
+        });
+      }
 
       // Gemini-style Prompt Bar & Tools Popover
       const promptInput = document.getElementById('promptInput');
