@@ -5,6 +5,7 @@ on:
     branches:
       - feat/autonomous-mind-bridge
     paths:
+      - "index.html"
       - "api/autonomous-mind.js"
       - "server/autonomous-mind/**"
       - "tests/autonomous-mind/**"
