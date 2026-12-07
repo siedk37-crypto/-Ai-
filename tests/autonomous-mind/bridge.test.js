@@ -66,10 +66,16 @@ test('API handler exposes the bridge through POST and returns normalized JSON', 
   const handler = require('../../api/autonomous-mind');
   const previousUrl = process.env.AUTONOMOUS_MIND_API_URL;
   const previousToken = process.env.AUTONOMOUS_MIND_API_TOKEN;
+  const previousPin = process.env.SADEEM_EXECUTION_SECRET;
   const previousFetch = global.fetch;
   process.env.AUTONOMOUS_MIND_API_URL = 'https://mind.example';
   process.env.AUTONOMOUS_MIND_API_TOKEN = 'server-secret';
-  global.fetch = async () => ({ ok: true, status: 200, json: async () => valid });
+  process.env.SADEEM_EXECUTION_SECRET = 'user-pin-secret';
+  let upstreamBody;
+  global.fetch = async (_url, options) => {
+    upstreamBody = JSON.parse(options.body);
+    return { ok: true, status: 200, json: async () => valid };
+  };
 
   const response = {
     headers: {},
@@ -80,17 +86,20 @@ test('API handler exposes the bridge through POST and returns normalized JSON', 
   };
 
   try {
-    await handler({ method: 'POST', body: { objective: 'calculate 2 + 2' } }, response);
+    await handler({ method: 'POST', body: { objective: 'calculate 2 + 2', execution_pin: 'user-pin-secret' } }, response);
     assert.equal(response.statusCode, 200);
     assert.equal(response.body.ok, true);
     assert.equal(response.body.result.plan_id, 'plan-1');
     assert.equal(response.headers['Cache-Control'], 'no-store');
+    assert.deepEqual(upstreamBody, { objective: 'calculate 2 + 2', context: {}, max_steps: 6 });
   } finally {
     global.fetch = previousFetch;
     if (previousUrl === undefined) delete process.env.AUTONOMOUS_MIND_API_URL;
     else process.env.AUTONOMOUS_MIND_API_URL = previousUrl;
     if (previousToken === undefined) delete process.env.AUTONOMOUS_MIND_API_TOKEN;
     else process.env.AUTONOMOUS_MIND_API_TOKEN = previousToken;
+    if (previousPin === undefined) delete process.env.SADEEM_EXECUTION_SECRET;
+    else process.env.SADEEM_EXECUTION_SECRET = previousPin;
   }
 });
 
@@ -104,4 +113,53 @@ test('chat UI exposes explicit one-shot execution and preserves ordinary chat as
   const scripts = html.split('<script>').slice(1).map(block => block.split('</script>')[0]).filter(Boolean);
   assert.ok(scripts.length > 0, 'expected inline scripts in index.html');
   for (const script of scripts) new vm.Script(script);
+});
+
+
+test('API handler fails closed when execution secret is missing', async () => {
+  const handler = require('../../api/autonomous-mind');
+  const previous = process.env.SADEEM_EXECUTION_SECRET;
+  delete process.env.SADEEM_EXECUTION_SECRET;
+  const response = {
+    headers: {},
+    setHeader(name, value) { this.headers[name] = value; },
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; }
+  };
+  try {
+    await handler({ method: 'POST', body: { objective: 'valid objective', execution_pin: 'anything' } }, response);
+    assert.equal(response.statusCode, 503);
+    assert.equal(response.body.ok, false);
+  } finally {
+    if (previous === undefined) delete process.env.SADEEM_EXECUTION_SECRET;
+    else process.env.SADEEM_EXECUTION_SECRET = previous;
+  }
+});
+
+test('API handler rejects missing and incorrect execution PINs before upstream calls', async () => {
+  const handler = require('../../api/autonomous-mind');
+  const previous = process.env.SADEEM_EXECUTION_SECRET;
+  const previousFetch = global.fetch;
+  process.env.SADEEM_EXECUTION_SECRET = 'correct-pin';
+  let upstreamCalls = 0;
+  global.fetch = async () => { upstreamCalls += 1; throw new Error('must not be called'); };
+  const makeResponse = () => ({
+    headers: {},
+    setHeader(name, value) { this.headers[name] = value; },
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; }
+  });
+  try {
+    for (const body of [{ objective: 'valid objective' }, { objective: 'valid objective', execution_pin: 'wrong-pin' }]) {
+      const response = makeResponse();
+      await handler({ method: 'POST', body }, response);
+      assert.equal(response.statusCode, 401);
+      assert.equal(response.body.ok, false);
+    }
+    assert.equal(upstreamCalls, 0);
+  } finally {
+    global.fetch = previousFetch;
+    if (previous === undefined) delete process.env.SADEEM_EXECUTION_SECRET;
+    else process.env.SADEEM_EXECUTION_SECRET = previous;
+  }
 });
