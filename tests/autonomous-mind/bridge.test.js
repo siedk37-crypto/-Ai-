@@ -107,6 +107,8 @@ test('API handler exposes the bridge through POST and returns normalized JSON', 
 test('chat UI exposes explicit one-shot execution and preserves ordinary chat as default', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
   assert.match(html, /id="autonomousMindBtn"/);
+  assert.match(html, /id="executionPinInput"/);
+  assert.match(html, /execution_pin: executionPin/);
   assert.match(html, /state\.autonomousMindMode = false/);
   assert.match(html, /fetch\('\/api\/autonomous-mind'/);
   assert.match(html, /evaluation\.success/);
