@@ -1,0 +1,33 @@
+name: Sadeem quality checks
+
+on:
+  push:
+    branches:
+      - 'feat/**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Validate JavaScript syntax
+        run: |
+          node --check core/sadeem-core.js
+          node <<'NODE'
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = html.split('<script>').slice(1).map(block => block.split('</script>')[0]);
+          if (!scripts.length) throw new Error('No inline scripts found in index.html');
+          scripts.forEach((source, index) => new vm.Script(source, { filename: `index.inline.${index + 1}.js` }));
+          console.log(`Validated ${scripts.length} inline script blocks.`);
+          NODE
+      - name: Run core identity tests
+        run: node --test tests/sadeem-core.test.js
