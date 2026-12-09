@@ -1,4 +1,5 @@
 // Vercel Serverless Function: /api/ai.js (v29)
+const { isOwnerRequest, isSameOrigin } = require('../server/owner-session');
 // Smart Auto-Router & Failover Proxy:
 // Gemini + Grok (xAI) + Groq + OpenAI + Tavily + Nano Banana 2.1 + HF FLUX.1 Fallback + Google Veo
 
@@ -56,6 +57,16 @@ module.exports = async function handler(req, res) {
     const action = body.action || 'chat';
     const allowedActions = new Set(['status', 'tavily_search', 'tavily_extract', 'embed', 'tts', 'image', 'video', 'video_status', 'chat']);
     if (!allowedActions.has(action)) return res.status(400).json({ ok: false, error: 'Unsupported action' });
+
+    // Expensive media/extraction operations are private owner capabilities.
+    // Normal chat, status, web search, and local-search embeddings remain available.
+    const ownerOnlyActions = new Set(['tavily_extract', 'tts', 'image', 'video', 'video_status']);
+    if (ownerOnlyActions.has(action)) {
+      if (!isSameOrigin(req)) return res.status(403).json({ ok: false, error: 'طلب غير موثوق المصدر.' });
+      if (!isOwnerRequest(req)) {
+        return res.status(401).json({ ok: false, error: 'سجّل دخول المالك أولًا لاستخدام أدوات الوسائط والاستخراج.' });
+      }
+    }
     const textFields = ['query', 'url', 'text', 'scriptText', 'prompt', 'systemPrompt', 'userPrompt', 'operationName'];
     for (const field of textFields) {
       if (body[field] !== undefined && typeof body[field] !== 'string') {

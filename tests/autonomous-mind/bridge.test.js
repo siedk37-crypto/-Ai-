@@ -14,6 +14,11 @@ const valid = {
   goal_id: 'goal-1',
   plan_id: 'plan-1',
   evaluation: { success: true, score: 1, completed_steps: 1, total_steps: 1 },
+  formatted_response: {
+    language: 'ar', title: 'نتائج البحث', intro: 'ملخص عربي',
+    items: [{ title: 'خبر', summary: 'ملخص الخبر', published_date: '2026-12-09', url: 'https://example.com/news' }],
+    conclusion: 'الخلاصة', translated: true, note: '', source_count: 1
+  },
   steps: [{ step_index: 0, tool_name: 'math_evaluate', status: 'completed', output: 4 }]
 };
 
@@ -22,12 +27,22 @@ test('schema accepts a valid execution result and returns a safe normalized obje
   assert.equal(result.episode_id, 'ep-1');
   assert.equal(result.plan_id, 'plan-1');
   assert.equal(result.steps.length, 1);
+  assert.equal(result.formatted_response.language, 'ar');
+  assert.equal(result.formatted_response.items[0].url, 'https://example.com/news');
 });
 
 test('schema rejects missing identifiers, malformed evaluation, and malformed steps', () => {
   assert.throws(() => validateExecutionResult({ ...valid, episode_id: '' }), /episode_id/);
   assert.throws(() => validateExecutionResult({ ...valid, evaluation: { success: 'yes', score: 1 } }), /evaluation/);
   assert.throws(() => validateExecutionResult({ ...valid, steps: [{}] }), /steps/);
+});
+
+test('schema rejects unsafe formatted source URLs and malformed Arabic response payloads', () => {
+  const unsafe = { ...valid, formatted_response: { ...valid.formatted_response,
+    items: [{ ...valid.formatted_response.items[0], url: 'javascript:alert(1)' }]
+  } };
+  assert.throws(() => validateExecutionResult(unsafe), /formatted source/);
+  assert.throws(() => validateExecutionResult({ ...valid, formatted_response: { language: 'en', items: [] } }), /formatted_response/);
 });
 
 test('client sends server-side bearer credentials and normalized JSON request', async () => {
@@ -124,6 +139,8 @@ test('chat UI exposes explicit one-shot execution and preserves ordinary chat as
   assert.match(html, /state\.autonomousMindMode = false/);
   assert.match(html, /fetch\('\/api\/autonomous-mind'/);
   assert.match(html, /evaluation\.success/);
+  assert.match(html, /formattedResponse\.items/);
+  assert.match(html, /فتح المصدر الأصلي/);
   const scripts = html.split('<script>').slice(1).map(block => block.split('</script>')[0]).filter(Boolean);
   assert.ok(scripts.length > 0, 'expected inline scripts in index.html');
   for (const script of scripts) new vm.Script(script);
