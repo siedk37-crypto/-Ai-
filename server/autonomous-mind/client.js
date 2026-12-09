@@ -11,7 +11,7 @@ class AutonomousMindError extends Error {
 }
 
 function createAutonomousMindClient(options = {}) {
-  const baseUrl = String(options.baseUrl || process.env.AUTONOMOUS_MIND_API_URL || '').replace(/\\/+$/, '');
+  const baseUrl = String(options.baseUrl || process.env.AUTONOMOUS_MIND_API_URL || '').replace(/\/+$/, '');
   const token = String(options.token || process.env.AUTONOMOUS_MIND_API_TOKEN || '');
   const fetchImpl = options.fetchImpl || global.fetch;
   const timeoutMs = Number.isFinite(options.timeoutMs)
