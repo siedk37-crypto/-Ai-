@@ -3,6 +3,7 @@ name: Sadeem Chat Engine Quality
 on:
   pull_request:
     paths:
+      - "api/ai.js"
       - "api/chat.js"
       - "server/chat-engine/**"
       - "server/model-gateway/**"
@@ -29,6 +30,7 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: |
+          node --check api/ai.js
           node --check api/chat.js
           node --check server/chat-engine/contracts.js
           node --check server/chat-engine/index.js
