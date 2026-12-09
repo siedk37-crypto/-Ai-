@@ -3,13 +3,38 @@
 // Gemini + Grok (xAI) + Groq + OpenAI + Tavily + Nano Banana 2.1 + HF FLUX.1 Fallback + Google Veo
 
 module.exports = async function handler(req, res) {
-  const origin = req.headers.origin || '*';
-  res.setHeader('Access-Control-Allow-Origin', origin);
-  res.setHeader('Vary', 'Origin');
+  // CORS is browser policy, not authentication. Configure exact frontend origins in
+  // SADEEM_ALLOWED_ORIGINS (comma-separated); same-origin requests need no CORS header.
+  const origin = String(req.headers.origin || '');
+  const allowedOrigins = String(process.env.SADEEM_ALLOWED_ORIGINS || '')
+    .split(',').map(value => value.trim()).filter(Boolean);
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  if (req.method === 'OPTIONS') return res.status(200).end();
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method === 'OPTIONS') {
+    if (origin && !allowedOrigins.includes(origin)) return res.status(403).end();
+    return res.status(204).end();
+  }
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method not allowed' });
+
+  // Best-effort per-instance abuse guard. For durable/global quotas, configure
+  // Vercel Firewall or an external rate-limit store; serverless memory is not shared.
+  const now = Date.now();
+  const clientKey = String(req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || 'unknown').split(',')[0].trim();
+  globalThis.__sadeemAiRateLimit ||= new Map();
+  const rateStore = globalThis.__sadeemAiRateLimit;
+  const rateEntry = rateStore.get(clientKey) || { start: now, count: 0 };
+  if (now - rateEntry.start > 60_000) { rateEntry.start = now; rateEntry.count = 0; }
+  rateEntry.count += 1;
+  rateStore.set(clientKey, rateEntry);
+  if (rateEntry.count > 30) return res.status(429).json({ ok: false, error: 'طلبات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.' });
+  if (rateStore.size > 5000) {
+    for (const [key, value] of rateStore) if (now - value.start > 60_000) rateStore.delete(key);
+  }
 
   const env = {
     gemini: process.env.GEMINI_API_KEY || '',
@@ -23,7 +48,37 @@ module.exports = async function handler(req, res) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ ok: false, error: 'Invalid request body' });
+    }
     const action = body.action || 'chat';
+    const allowedActions = new Set(['status', 'tavily_search', 'tavily_extract', 'embed', 'tts', 'image', 'video', 'video_status', 'chat']);
+    if (!allowedActions.has(action)) return res.status(400).json({ ok: false, error: 'Unsupported action' });
+    const textFields = ['query', 'url', 'text', 'scriptText', 'prompt', 'systemPrompt', 'userPrompt', 'operationName'];
+    for (const field of textFields) {
+      if (body[field] !== undefined && typeof body[field] !== 'string') {
+        return res.status(400).json({ ok: false, error: 'Invalid ' + field });
+      }
+      if (typeof body[field] === 'string' && body[field].length > 20_000) {
+        return res.status(413).json({ ok: false, error: field + ' is too long' });
+      }
+    }
+    const maxTokensInput = Number(body.maxTokens || 1400);
+    if (!Number.isFinite(maxTokensInput) || maxTokensInput < 1) {
+      return res.status(400).json({ ok: false, error: 'Invalid maxTokens' });
+    }
+    body.maxTokens = Math.min(Math.floor(maxTokensInput), 2048);
+    if (body.maxResults !== undefined) {
+      const maxResults = Number(body.maxResults);
+      if (!Number.isFinite(maxResults) || maxResults < 1) return res.status(400).json({ ok: false, error: 'Invalid maxResults' });
+      body.maxResults = Math.min(Math.floor(maxResults), 5);
+    }
+    if (action === 'image' && String(body.prompt || '').length > 4000) {
+      return res.status(413).json({ ok: false, error: 'Image prompt is too long' });
+    }
+    if (action === 'video' && String(body.prompt || '').length > 4000) {
+      return res.status(413).json({ ok: false, error: 'Video prompt is too long' });
+    }
 
     if (action === 'status') {
       return res.status(200).json({
