@@ -13,6 +13,7 @@ class AutonomousMindError extends Error {
 function createAutonomousMindClient(options = {}) {
   const baseUrl = String(options.baseUrl || process.env.AUTONOMOUS_MIND_API_URL || '').replace(/\/+$/, '');
   const token = String(options.token || process.env.AUTONOMOUS_MIND_API_TOKEN || '');
+  const protectionBypass = String(options.protectionBypass || process.env.AUTONOMOUS_MIND_VERCEL_BYPASS || '');
   const fetchImpl = options.fetchImpl || global.fetch;
   const timeoutMs = Number.isFinite(options.timeoutMs)
     ? Math.max(1000, Math.min(options.timeoutMs, 120000))
@@ -26,16 +27,16 @@ function createAutonomousMindClient(options = {}) {
       throw new AutonomousMindError('A valid objective is required.', 400);
     }
 
+    const headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token };
+    if (protectionBypass) headers['x-vercel-protection-bypass'] = protectionBypass;
+
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     let response;
     try {
       response = await fetchImpl(baseUrl + '/goals/execute', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + token
-        },
+        headers,
         signal: controller.signal,
         body: JSON.stringify({
           objective: input.objective.trim(),
