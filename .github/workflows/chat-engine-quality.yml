@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "api/ai.js"
+      - "api/ai.js"
       - "api/chat.js"
       - "server/chat-engine/**"
       - "server/model-gateway/**"
