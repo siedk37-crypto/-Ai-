@@ -1,0 +1,38 @@
+name: Sadeem Merge 11-13 Quality
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "api/ai.js"
+      - "core/**"
+      - "tests/**"
+      - ".github/workflows/sadeem-merge-quality.yml"
+  push:
+    branches: [feat/rebase-11-13-search-plan]
+    paths:
+      - "index.html"
+      - "api/ai.js"
+      - "core/**"
+      - "tests/**"
+      - ".github/workflows/sadeem-merge-quality.yml"
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --check api/ai.js
+          node --check core/sadeem-core.js
+          node --check core/search-plan.js
+          node --check tests/api-ai-deepseek.test.js
+          node --check tests/sadeem-core.test.js
+          node --check tests/search-plan.test.js
+      - name: Run application and regression tests
+        run: node --test tests/*.test.js tests/chat-engine/*.test.js tests/autonomous-mind/*.test.js

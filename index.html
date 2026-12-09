@@ -186,6 +186,9 @@
         <span>🔌 الإضافات والربط</span>
         <span class="text-[11px] text-emerald-400">نشط</span>
       </button>
+      <button type="button" data-tab="studio" class="tab-btn w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-300 hover:bg-white/[0.05] transition-all flex items-center justify-between">
+        <span>🎬 استوديو سَديم</span>
+      </button>
 
       <!-- Hidden compatibility counters -->
       <span id="tasksCountBadge" class="hidden">0</span>
@@ -374,6 +377,34 @@
         </div>
         <div id="tasksList" class="flex flex-col gap-2"></div>
       </div>
+    </section>
+
+    <!-- PANEL: CREATIVE STUDIO HUB -->
+    <section id="tab-studio" class="tab-panel hidden mx-auto w-full max-w-3xl flex-col gap-4 pt-2 pb-10">
+      <div class="rounded-3xl bg-obsidian-surface/90 border border-obsidian-border p-4 sm:p-5 flex flex-col gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">🎬</span>
+          <div>
+            <h2 class="text-base font-bold text-white">استوديو سَديم</h2>
+            <p class="text-xs text-zinc-400">اختار نوع الشغل، وسَديم هيكمل معاك من خلال أدوات الإنشاء الموجودة.</p>
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button type="button" data-studio-prompt="أنشئ لي ريلز احترافي عن [اكتب الموضوع]، يشمل الفكرة والسيناريو وتقسيم المشاهد والبرومبتات البصرية." class="text-right rounded-2xl bg-obsidian-surface border border-obsidian-border hover:border-amberGold/40 p-4 flex flex-col gap-2">
+          <span class="text-2xl">🎞️</span><span class="text-sm font-bold text-white">إنشاء ريلز</span><span class="text-xs text-zinc-400">فكرة وسيناريو ومشاهد وبرومبتات</span>
+        </button>
+        <button type="button" data-studio-prompt="صمم لي صورة احترافية عن [اكتب الوصف] بأسلوب بصري مناسب للنشر." class="text-right rounded-2xl bg-obsidian-surface border border-obsidian-border hover:border-amberGold/40 p-4 flex flex-col gap-2">
+          <span class="text-2xl">🖼️</span><span class="text-sm font-bold text-white">إنشاء صورة</span><span class="text-xs text-zinc-400">تصميم بصري أو صورة إعلانية</span>
+        </button>
+        <button type="button" data-studio-prompt="اكتب لي بودكاست حواري عن [اكتب الموضوع] مع توزيع الأدوار ونص جاهز للتسجيل." class="text-right rounded-2xl bg-obsidian-surface border border-obsidian-border hover:border-amberGold/40 p-4 flex flex-col gap-2">
+          <span class="text-2xl">🎙️</span><span class="text-sm font-bold text-white">بودكاست وصوت</span><span class="text-xs text-zinc-400">حوار أو تعليق صوتي</span>
+        </button>
+        <button type="button" data-studio-prompt="حلل هذا الفيديو/الصورة واقترح تحسينات إنتاجية ومشاهد بديلة." class="text-right rounded-2xl bg-obsidian-surface border border-obsidian-border hover:border-amberGold/40 p-4 flex flex-col gap-2">
+          <span class="text-2xl">✨</span><span class="text-sm font-bold text-white">تحليل وتطوير</span><span class="text-xs text-zinc-400">تحسين فكرة أو مادة موجودة</span>
+        </button>
+      </div>
+      <p class="text-[11px] text-zinc-500 px-1">الاستوديو نقطة دخول موحّدة لمسارات الإنشاء الحالية، وليس محرر فيديو زمنيًا مستقلاً.</p>
     </section>
 
     <!-- PANEL: SKILLS & PERMANENT MEMORY -->
@@ -640,6 +671,8 @@
     </div>
   </div>
 
+  <script src="/core/sadeem-core.js"></script>
+  <script src="/core/search-plan.js"></script>
   <script>
     if (window.pdfjsLib) {
       pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -912,11 +945,12 @@
 
     function hasServerAI() {
       const p = state.serverProviders || {};
-      return Boolean(p.gemini || p.grok || p.groq || p.openai || p.openrouter);
+      return Boolean(p.gemini || p.grok || p.groq || p.openai || p.openrouter || p.deepseek);
     }
 
     function detectRouteHint(text) {
       const t = String(text || '');
+      if (/(?:ديب\s*سيك|deepseek)/i.test(t)) return 'deepseek';
       if (/(?:ترند|الترند|السوشيال|الناس بتقول|رأي تاني|رأيك بصراحة|مقارنة صريحة|تويتر|منصة إكس|جروك)/i.test(t)) {
         return 'grok';
       }
@@ -1286,8 +1320,10 @@
     }
 
     async function searchTavily(query, maxResults = 4) {
+      const plan = window.SadeemSearchPlan && window.SadeemSearchPlan.createSearchPlan(query);
+      const searchQuery = plan && plan.query ? plan.query : query;
       if (state.serverProviders.tavily) {
-        const d = await callServerProxy({ action: 'tavily_search', query, maxResults });
+        const d = await callServerProxy({ action: 'tavily_search', query: searchQuery, maxResults });
         return (d.results || []).filter(item => item.content && item.content.trim()).map(item => ({
           type: 'web', title: (item.title || 'مصدر ويب').trim(), url: (item.url || '').trim(), content: item.content.trim(), score: Number((item.score || 0).toFixed(3))
         }));
@@ -1297,7 +1333,7 @@
       const resp = await fetch('https://api.tavily.com/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ api_key: key, query, search_depth: 'advanced', max_results: maxResults, include_answer: false })
+        body: JSON.stringify({ api_key: key, query: searchQuery, search_depth: 'advanced', max_results: maxResults, include_answer: false })
       });
       if (!resp.ok) {
         const errTxt = await resp.text().catch(() => '');
@@ -1689,6 +1725,33 @@
       renderChat();
 
       try {
+        const navigationIntent = window.SadeemCore && typeof window.SadeemCore.classifyNavigationIntent === 'function'
+          ? window.SadeemCore.classifyNavigationIntent(q)
+          : null;
+        if (navigationIntent) {
+          if (navigationIntent === 'sessions') {
+            switchTab('chat');
+            openDrawer();
+          } else {
+            switchTab(navigationIntent);
+            closeDrawer();
+          }
+          const destinationNames = {
+            files: 'الملفات وقاعدة المعرفة', memory: 'مراجعة الذاكرة',
+            studio: 'استوديو سَديم', library: 'مكتبة الصور والميديا',
+            assistants: 'مساعدي سَديم', skills: 'المهارات والتخصيص',
+            plugins: 'الأدوات والخدمات', tasks: 'المهام والملاحظات',
+            sessions: 'سجل المحادثات'
+          };
+          state.chatHistory[loadingIdx] = {
+            role: 'assistant',
+            text: `فتحت لك قسم **${destinationNames[navigationIntent] || navigationIntent}**. تقدر تتعامل معاه من هنا، أو تطلب مني أي إجراء عليه بصياغتك الطبيعية.`,
+            meta: 'تنقّل داخل التطبيق',
+            sources: []
+          };
+          return;
+        }
+
         const activeSkillsTxt = state.skills.filter(s => s.enabled).map(s => `- [${s.name}]: ${s.prompt}`).join('\n');
         const factsTxt = state.learnedFacts.map(f => `- ${f.text}`).join('\n');
         const asstTxt = state.activeAssistant ? `\nأنت تتحدث الآن بصفتك المساعد (${state.activeAssistant.name}): ${state.activeAssistant.prompt}` : '';
@@ -2679,6 +2742,7 @@ ${openTasks}` : ''}`);
         if (state.serverProviders.grok) activeNames.push('Grok');
         if (state.serverProviders.groq) activeNames.push('Groq');
         if (state.serverProviders.openai) activeNames.push('OpenAI');
+        if (state.serverProviders.deepseek) activeNames.push('DeepSeek');
         if (state.serverProviders.tavily) activeNames.push('Tavily');
         badge.textContent = '• متصل تلقائياً';
         badge.className = 'hidden sm:inline text-[11px] text-emerald-400 font-medium';
@@ -2811,7 +2875,7 @@ ${openTasks}` : ''}`);
         bottomBar.classList.add('hidden');
         backBtn.classList.remove('hidden');
       }
-      const subNames = { chat: state.activeAssistant ? (state.activeAssistant.emoji + ' ' + state.activeAssistant.name) : 'دردشة', library: 'المكتبة', assistants: 'مساعدي سَديم', skills: 'المهارات', plugins: 'الإضافات', settings: 'حسابي' };
+      const subNames = { chat: state.activeAssistant ? (state.activeAssistant.emoji + ' ' + state.activeAssistant.name) : 'دردشة', library: 'المكتبة', assistants: 'مساعدي سَديم', skills: 'المهارات', plugins: 'الإضافات', studio: 'استوديو سَديم', settings: 'حسابي' };
       const subEl = document.getElementById('headerTabSubtitle');
       if (subEl) subEl.textContent = subNames[tabName] || 'دردشة';
       const activeBottom = (tabName === 'skills' || tabName === 'memory') ? 'files' : tabName;
@@ -2915,6 +2979,18 @@ ${openTasks}` : ''}`);
 
       document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
+      });
+      const studioEntry = document.getElementById('menuOpenStudioBtn');
+      if (studioEntry) studioEntry.addEventListener('click', () => switchTab('studio'));
+      document.querySelectorAll('[data-studio-prompt]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const prompt = document.getElementById('promptInput');
+          if (!prompt) return;
+          prompt.value = btn.getAttribute('data-studio-prompt') || '';
+          switchTab('chat');
+          updateInputState();
+          prompt.focus();
+        });
       });
 
       function startNewChat() {
