@@ -68,8 +68,9 @@ function getCookie(req, name = COOKIE_NAME) {
 }
 
 function isSameOrigin(req) {
-  const origin = String(req.headers.origin || '');
-  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  const headers = req && req.headers && typeof req.headers === 'object' ? req.headers : {};
+  const origin = String(headers.origin || '');
+  const host = String(headers['x-forwarded-host'] || headers.host || '').split(',')[0].trim();
   if (!origin || !host) return false;
   try {
     return new URL(origin).host.toLowerCase() === host.toLowerCase();
