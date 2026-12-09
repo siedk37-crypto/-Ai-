@@ -34,6 +34,7 @@ test('client sends server-side bearer credentials and normalized JSON request', 
   const client = createAutonomousMindClient({
     baseUrl: 'https://mind.example/',
     token: 'secret-test-token',
+    protectionBypass: 'vercel-bypass-test',
     fetchImpl: async (url, options) => {
       captured = { url, options };
       return { ok: true, status: 200, json: async () => valid };
@@ -42,6 +43,7 @@ test('client sends server-side bearer credentials and normalized JSON request', 
   const result = await client.executeGoal({ objective: '  calculate 2 + 2  ', max_steps: 99 });
   assert.equal(captured.url, 'https://mind.example/goals/execute');
   assert.equal(captured.options.headers.Authorization, 'Bearer secret-test-token');
+  assert.equal(captured.options.headers['x-vercel-protection-bypass'], 'vercel-bypass-test');
   assert.deepEqual(JSON.parse(captured.options.body), {
     objective: 'calculate 2 + 2', context: {}, max_steps: 20
   });
@@ -66,14 +68,18 @@ test('API handler exposes the bridge through POST and returns normalized JSON', 
   const handler = require('../../api/autonomous-mind');
   const previousUrl = process.env.AUTONOMOUS_MIND_API_URL;
   const previousToken = process.env.AUTONOMOUS_MIND_API_TOKEN;
+  const previousBypass = process.env.AUTONOMOUS_MIND_VERCEL_BYPASS;
   const previousPin = process.env.SADEEM_EXECUTION_SECRET;
   const previousFetch = global.fetch;
   process.env.AUTONOMOUS_MIND_API_URL = 'https://mind.example';
   process.env.AUTONOMOUS_MIND_API_TOKEN = 'server-secret';
+  process.env.AUTONOMOUS_MIND_VERCEL_BYPASS = 'vercel-server-secret';
   process.env.SADEEM_EXECUTION_SECRET = 'user-pin-secret';
   let upstreamBody;
+  let upstreamHeaders;
   global.fetch = async (_url, options) => {
     upstreamBody = JSON.parse(options.body);
+    upstreamHeaders = options.headers;
     return { ok: true, status: 200, json: async () => valid };
   };
 
@@ -91,6 +97,7 @@ test('API handler exposes the bridge through POST and returns normalized JSON', 
     assert.equal(response.body.ok, true);
     assert.equal(response.body.result.plan_id, 'plan-1');
     assert.equal(response.headers['Cache-Control'], 'no-store');
+    assert.equal(upstreamHeaders['x-vercel-protection-bypass'], 'vercel-server-secret');
     assert.deepEqual(upstreamBody, { objective: 'calculate 2 + 2', context: {}, max_steps: 6 });
   } finally {
     global.fetch = previousFetch;
@@ -98,6 +105,8 @@ test('API handler exposes the bridge through POST and returns normalized JSON', 
     else process.env.AUTONOMOUS_MIND_API_URL = previousUrl;
     if (previousToken === undefined) delete process.env.AUTONOMOUS_MIND_API_TOKEN;
     else process.env.AUTONOMOUS_MIND_API_TOKEN = previousToken;
+    if (previousBypass === undefined) delete process.env.AUTONOMOUS_MIND_VERCEL_BYPASS;
+    else process.env.AUTONOMOUS_MIND_VERCEL_BYPASS = previousBypass;
     if (previousPin === undefined) delete process.env.SADEEM_EXECUTION_SECRET;
     else process.env.SADEEM_EXECUTION_SECRET = previousPin;
   }
