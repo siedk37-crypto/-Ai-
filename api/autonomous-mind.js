@@ -1,8 +1,7 @@
 'use strict';
 
-const crypto = require('node:crypto');
-
 const { createAutonomousMindClient, AutonomousMindError } = require('../server/autonomous-mind/client');
+const { isOwnerRequest, isSameOrigin } = require('../server/owner-session');
 
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -12,10 +11,11 @@ module.exports = async function handler(req, res) {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
-
-  const expectedSecret = String(process.env.SADEEM_EXECUTION_SECRET || '');
-  if (!expectedSecret) {
-    return res.status(503).json({ ok: false, error: 'Execution endpoint is not configured.' });
+  if (!isSameOrigin(req)) {
+    return res.status(403).json({ ok: false, error: 'طلب غير موثوق المصدر.' });
+  }
+  if (!isOwnerRequest(req)) {
+    return res.status(401).json({ ok: false, error: 'انتهت جلسة المالك أو لم يتم تسجيل الدخول. سجّل الدخول ثم حاول مجددًا.' });
   }
 
   let body;
@@ -24,23 +24,17 @@ module.exports = async function handler(req, res) {
   } catch (_) {
     return res.status(400).json({ ok: false, error: 'Invalid JSON request body' });
   }
-
-  const suppliedSecret = typeof body.execution_pin === 'string' ? body.execution_pin : '';
-  // Hash to a fixed-size digest before timingSafeEqual so length mismatches cannot throw.
-  const expectedDigest = crypto.createHash('sha256').update(expectedSecret, 'utf8').digest();
-  const suppliedDigest = crypto.createHash('sha256').update(suppliedSecret, 'utf8').digest();
-  const pinMatches = crypto.timingSafeEqual(expectedDigest, suppliedDigest)
-    && suppliedSecret.length > 0
-    && suppliedSecret.length <= 256;
-  if (!pinMatches) {
-    return res.status(401).json({ ok: false, error: 'رمز تنفيذ الهدف غير صحيح.' });
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ ok: false, error: 'Invalid request body' });
   }
-
-  const { execution_pin: _executionPin, ...executionRequest } = body;
 
   try {
     const client = createAutonomousMindClient();
-    const result = await client.executeGoal(executionRequest);
+    const result = await client.executeGoal({
+      objective: body.objective,
+      context: body.context,
+      max_steps: body.max_steps
+    });
     return res.status(200).json({ ok: true, result });
   } catch (error) {
     const status = error instanceof AutonomousMindError && Number.isInteger(error.statusCode)

@@ -7,6 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { validateExecutionResult } = require('../../server/autonomous-mind/plan-schema');
 const { createAutonomousMindClient } = require('../../server/autonomous-mind/client');
+const { createSession } = require('../../server/owner-session');
 
 const valid = {
   episode_id: 'ep-1',
@@ -69,12 +70,13 @@ test('API handler exposes the bridge through POST and returns normalized JSON', 
   const previousUrl = process.env.AUTONOMOUS_MIND_API_URL;
   const previousToken = process.env.AUTONOMOUS_MIND_API_TOKEN;
   const previousBypass = process.env.AUTONOMOUS_MIND_VERCEL_BYPASS;
-  const previousPin = process.env.SADEEM_EXECUTION_SECRET;
+  const previousSessionSecret = process.env.SADEEM_SESSION_SECRET;
   const previousFetch = global.fetch;
   process.env.AUTONOMOUS_MIND_API_URL = 'https://mind.example';
   process.env.AUTONOMOUS_MIND_API_TOKEN = 'server-secret';
   process.env.AUTONOMOUS_MIND_VERCEL_BYPASS = 'vercel-server-secret';
-  process.env.SADEEM_EXECUTION_SECRET = 'user-pin-secret';
+  process.env.SADEEM_SESSION_SECRET = 'test-session-secret-that-is-at-least-32-chars-long';
+  const ownerCookie = 'sadeem_owner_session=' + createSession(process.env.SADEEM_SESSION_SECRET);
   let upstreamBody;
   let upstreamHeaders;
   global.fetch = async (_url, options) => {
@@ -92,7 +94,7 @@ test('API handler exposes the bridge through POST and returns normalized JSON', 
   };
 
   try {
-    await handler({ method: 'POST', body: { objective: 'calculate 2 + 2', execution_pin: 'user-pin-secret' } }, response);
+    await handler({ method: 'POST', headers: { origin: 'https://sadeem-ai.vercel.app', host: 'sadeem-ai.vercel.app', cookie: ownerCookie }, body: { objective: 'calculate 2 + 2' } }, response);
     assert.equal(response.statusCode, 200);
     assert.equal(response.body.ok, true);
     assert.equal(response.body.result.plan_id, 'plan-1');
@@ -107,8 +109,8 @@ test('API handler exposes the bridge through POST and returns normalized JSON', 
     else process.env.AUTONOMOUS_MIND_API_TOKEN = previousToken;
     if (previousBypass === undefined) delete process.env.AUTONOMOUS_MIND_VERCEL_BYPASS;
     else process.env.AUTONOMOUS_MIND_VERCEL_BYPASS = previousBypass;
-    if (previousPin === undefined) delete process.env.SADEEM_EXECUTION_SECRET;
-    else process.env.SADEEM_EXECUTION_SECRET = previousPin;
+    if (previousSessionSecret === undefined) delete process.env.SADEEM_SESSION_SECRET;
+    else process.env.SADEEM_SESSION_SECRET = previousSessionSecret;
   }
 });
 
@@ -116,8 +118,9 @@ test('API handler exposes the bridge through POST and returns normalized JSON', 
 test('chat UI exposes explicit one-shot execution and preserves ordinary chat as default', () => {
   const html = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
   assert.match(html, /id="autonomousMindBtn"/);
-  assert.match(html, /id="executionPinInput"/);
-  assert.match(html, /execution_pin: executionPin/);
+  assert.match(html, /id="ownerLoginModal"/);
+  assert.match(html, /fetch\('\/api\/owner-auth'/);
+  assert.doesNotMatch(html, /executionPinInput|execution_pin: executionPin|رمز التنفيذ/);
   assert.match(html, /state\.autonomousMindMode = false/);
   assert.match(html, /fetch\('\/api\/autonomous-mind'/);
   assert.match(html, /evaluation\.success/);
@@ -127,31 +130,11 @@ test('chat UI exposes explicit one-shot execution and preserves ordinary chat as
 });
 
 
-test('API handler fails closed when execution secret is missing', async () => {
+test('API handler rejects unauthenticated and cross-origin requests before upstream calls', async () => {
   const handler = require('../../api/autonomous-mind');
-  const previous = process.env.SADEEM_EXECUTION_SECRET;
-  delete process.env.SADEEM_EXECUTION_SECRET;
-  const response = {
-    headers: {},
-    setHeader(name, value) { this.headers[name] = value; },
-    status(code) { this.statusCode = code; return this; },
-    json(body) { this.body = body; return this; }
-  };
-  try {
-    await handler({ method: 'POST', body: { objective: 'valid objective', execution_pin: 'anything' } }, response);
-    assert.equal(response.statusCode, 503);
-    assert.equal(response.body.ok, false);
-  } finally {
-    if (previous === undefined) delete process.env.SADEEM_EXECUTION_SECRET;
-    else process.env.SADEEM_EXECUTION_SECRET = previous;
-  }
-});
-
-test('API handler rejects missing and incorrect execution PINs before upstream calls', async () => {
-  const handler = require('../../api/autonomous-mind');
-  const previous = process.env.SADEEM_EXECUTION_SECRET;
+  const previousSecret = process.env.SADEEM_SESSION_SECRET;
   const previousFetch = global.fetch;
-  process.env.SADEEM_EXECUTION_SECRET = 'correct-pin';
+  process.env.SADEEM_SESSION_SECRET = 'test-session-secret-that-is-at-least-32-chars-long';
   let upstreamCalls = 0;
   global.fetch = async () => { upstreamCalls += 1; throw new Error('must not be called'); };
   const makeResponse = () => ({
@@ -161,17 +144,18 @@ test('API handler rejects missing and incorrect execution PINs before upstream c
     json(body) { this.body = body; return this; }
   });
   try {
-    for (const body of [{ objective: 'valid objective' }, { objective: 'valid objective', execution_pin: 'wrong-pin' }]) {
-      const response = makeResponse();
-      await handler({ method: 'POST', body }, response);
-      assert.equal(response.statusCode, 401);
-      assert.equal(response.body.ok, false);
-    }
+    const unauthenticated = makeResponse();
+    await handler({ method: 'POST', headers: { origin: 'https://sadeem-ai.vercel.app', host: 'sadeem-ai.vercel.app' }, body: { objective: 'valid objective' } }, unauthenticated);
+    assert.equal(unauthenticated.statusCode, 401);
+
+    const crossOrigin = makeResponse();
+    await handler({ method: 'POST', headers: { origin: 'https://attacker.example', host: 'sadeem-ai.vercel.app' }, body: { objective: 'valid objective' } }, crossOrigin);
+    assert.equal(crossOrigin.statusCode, 403);
     assert.equal(upstreamCalls, 0);
   } finally {
     global.fetch = previousFetch;
-    if (previous === undefined) delete process.env.SADEEM_EXECUTION_SECRET;
-    else process.env.SADEEM_EXECUTION_SECRET = previous;
+    if (previousSecret === undefined) delete process.env.SADEEM_SESSION_SECRET;
+    else process.env.SADEEM_SESSION_SECRET = previousSecret;
   }
 });
 
