@@ -11,9 +11,12 @@ class AutonomousMindError extends Error {
 }
 
 function createAutonomousMindClient(options = {}) {
-  const baseUrl = String(options.baseUrl || process.env.AUTONOMOUS_MIND_API_URL || '').replace(/\/+$/, '');
+  const baseUrl = String(options.baseUrl || process.env.AUTONOMOUS_MIND_API_URL || '').replace(/\\/+$/, '');
   const token = String(options.token || process.env.AUTONOMOUS_MIND_API_TOKEN || '');
   const fetchImpl = options.fetchImpl || global.fetch;
+  const timeoutMs = Number.isFinite(options.timeoutMs)
+    ? Math.max(1000, Math.min(options.timeoutMs, 120000))
+    : 30000;
 
   async function executeGoal(input) {
     if (!baseUrl || !token) {
@@ -23,6 +26,8 @@ function createAutonomousMindClient(options = {}) {
       throw new AutonomousMindError('A valid objective is required.', 400);
     }
 
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     let response;
     try {
       response = await fetchImpl(baseUrl + '/goals/execute', {
@@ -31,14 +36,20 @@ function createAutonomousMindClient(options = {}) {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ' + token
         },
+        signal: controller.signal,
         body: JSON.stringify({
           objective: input.objective.trim(),
           context: input.context && typeof input.context === 'object' && !Array.isArray(input.context) ? input.context : {},
           max_steps: Number.isInteger(input.max_steps) ? Math.max(1, Math.min(input.max_steps, 20)) : 6
         })
       });
-    } catch (_) {
+    } catch (error) {
+      if (error && error.name === 'AbortError') {
+        throw new AutonomousMindError('انتهت مهلة الاتصال بالعقل المستقل. حاول مرة أخرى.', 504);
+      }
       throw new AutonomousMindError('Could not reach Autonomous Mind service.', 502);
+    } finally {
+      clearTimeout(timeout);
     }
 
     const body = await response.json().catch(() => null);

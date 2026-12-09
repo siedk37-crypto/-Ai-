@@ -165,3 +165,23 @@ test('API handler rejects missing and incorrect execution PINs before upstream c
     else process.env.SADEEM_EXECUTION_SECRET = previous;
   }
 });
+
+
+test('client aborts a stalled request and reports a gateway timeout', async () => {
+  const client = createAutonomousMindClient({
+    baseUrl: 'https://mind.example',
+    token: 'secret',
+    timeoutMs: 1000,
+    fetchImpl: (_url, options) => new Promise((_resolve, reject) => {
+      options.signal.addEventListener('abort', () => {
+        const error = new Error('aborted');
+        error.name = 'AbortError';
+        reject(error);
+      }, { once: true });
+    })
+  });
+  await assert.rejects(
+    client.executeGoal({ objective: 'valid objective' }),
+    error => error.statusCode === 504 && /مهلة الاتصال/.test(error.message)
+  );
+});
