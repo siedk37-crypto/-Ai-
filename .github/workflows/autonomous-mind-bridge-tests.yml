@@ -17,6 +17,7 @@ on:
     paths:
       - "index.html"
       - "api/autonomous-mind.js"
+      - "api/ai.js"
       - "server/autonomous-mind/**"
       - "tests/autonomous-mind/**"
       - ".github/workflows/autonomous-mind-bridge-tests.yml"
