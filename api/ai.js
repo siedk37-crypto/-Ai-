@@ -22,10 +22,21 @@ async function callAutonomousMind(endpoint, payload = null, method = "POST") {
     throw new Error('رابط العقل المستقل غير صالح.');
   }
 
-  const allowedPaths = new Set(['/goals/execute', '/episodes', '/policy']);
+  const allowedMethods = { '/goals/execute': 'POST', '/episodes': 'GET', '/policy': 'GET' };
   if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash ||
-      target.origin !== base.origin || !allowedPaths.has(target.pathname) || target.search || target.hash) {
+      target.origin !== base.origin || !Object.prototype.hasOwnProperty.call(allowedMethods, target.pathname) ||
+      allowedMethods[target.pathname] !== verb || target.hash) {
     throw new Error('مسار أو رابط العقل المستقل غير مسموح.');
+  }
+  if (target.pathname === '/episodes') {
+    const keys = Array.from(target.searchParams.keys());
+    const limit = target.searchParams.get('limit');
+    if (keys.some(key => key !== 'limit') ||
+        (limit !== null && (!/^\\d+$/.test(limit) || Number(limit) < 1 || Number(limit) > 100))) {
+      throw new Error('حد نتائج الذاكرة يجب أن يكون بين 1 و100.');
+    }
+  } else if (target.search) {
+    throw new Error('المعاملات غير مسموح بها لهذا المسار.');
   }
 
   const controller = new AbortController();
