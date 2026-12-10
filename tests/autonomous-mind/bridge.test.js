@@ -82,13 +82,15 @@ test('client rejects unconfigured service and malformed upstream JSON', async ()
 
 test('API handler exposes the bridge through POST and returns normalized JSON', async () => {
   const handler = require('../../api/autonomous-mind');
-  const previousUrl = process.env.AUTONOMOUS_MIND_API_URL;
-  const previousToken = process.env.AUTONOMOUS_MIND_API_TOKEN;
+  const previousUrl = process.env.MIND_API_URL;
+  const previousToken = process.env.MIND_API_KEY;
+  const previousLegacyUrl = process.env.AUTONOMOUS_MIND_API_URL;
+  const previousLegacyToken = process.env.AUTONOMOUS_MIND_API_TOKEN;
   const previousBypass = process.env.AUTONOMOUS_MIND_VERCEL_BYPASS;
   const previousSessionSecret = process.env.SADEEM_SESSION_SECRET;
   const previousFetch = global.fetch;
-  process.env.AUTONOMOUS_MIND_API_URL = 'https://mind.example';
-  process.env.AUTONOMOUS_MIND_API_TOKEN = 'server-secret';
+  process.env.MIND_API_URL = 'https://mind.example';
+  process.env.MIND_API_KEY = 'server-secret';
   process.env.AUTONOMOUS_MIND_VERCEL_BYPASS = 'vercel-server-secret';
   process.env.SADEEM_SESSION_SECRET = 'test-session-secret-that-is-at-least-32-chars-long';
   const ownerCookie = 'sadeem_owner_session=' + createSession(process.env.SADEEM_SESSION_SECRET);
@@ -114,14 +116,19 @@ test('API handler exposes the bridge through POST and returns normalized JSON', 
     assert.equal(response.body.ok, true);
     assert.equal(response.body.result.plan_id, 'plan-1');
     assert.equal(response.headers['Cache-Control'], 'no-store');
-    assert.equal(upstreamHeaders['x-vercel-protection-bypass'], 'vercel-server-secret');
+    assert.equal(upstreamHeaders.Authorization, 'Bearer server-secret');
+    assert.equal(upstreamHeaders['X-API-Key'], 'server-secret');
     assert.deepEqual(upstreamBody, { objective: 'calculate 2 + 2', context: {}, max_steps: 6 });
   } finally {
     global.fetch = previousFetch;
-    if (previousUrl === undefined) delete process.env.AUTONOMOUS_MIND_API_URL;
-    else process.env.AUTONOMOUS_MIND_API_URL = previousUrl;
-    if (previousToken === undefined) delete process.env.AUTONOMOUS_MIND_API_TOKEN;
-    else process.env.AUTONOMOUS_MIND_API_TOKEN = previousToken;
+    if (previousUrl === undefined) delete process.env.MIND_API_URL;
+    else process.env.MIND_API_URL = previousUrl;
+    if (previousToken === undefined) delete process.env.MIND_API_KEY;
+    else process.env.MIND_API_KEY = previousToken;
+    if (previousLegacyUrl === undefined) delete process.env.AUTONOMOUS_MIND_API_URL;
+    else process.env.AUTONOMOUS_MIND_API_URL = previousLegacyUrl;
+    if (previousLegacyToken === undefined) delete process.env.AUTONOMOUS_MIND_API_TOKEN;
+    else process.env.AUTONOMOUS_MIND_API_TOKEN = previousLegacyToken;
     if (previousBypass === undefined) delete process.env.AUTONOMOUS_MIND_VERCEL_BYPASS;
     else process.env.AUTONOMOUS_MIND_VERCEL_BYPASS = previousBypass;
     if (previousSessionSecret === undefined) delete process.env.SADEEM_SESSION_SECRET;
@@ -194,4 +201,82 @@ test('client aborts a stalled request and reports a gateway timeout', async () =
     client.executeGoal({ objective: 'valid objective' }),
     error => error.statusCode === 504 && /مهلة الاتصال/.test(error.message)
   );
+});
+
+
+test('callAutonomousMind sends both server-side auth headers and returns JSON', async () => {
+  const { callAutonomousMind } = require('../../api/ai');
+  const previousUrl = process.env.MIND_API_URL;
+  const previousKey = process.env.MIND_API_KEY;
+  const previousFetch = global.fetch;
+  process.env.MIND_API_URL = 'https://mind.example/';
+  process.env.MIND_API_KEY = 'server-only-key';
+  let captured;
+  global.fetch = async (url, options) => {
+    captured = { url, options };
+    return { ok: true, status: 200, json: async () => ({ accepted: true }) };
+  };
+  try {
+    const result = await callAutonomousMind('/goals/execute', { objective: 'test objective' }, 'POST');
+    assert.equal(captured.url, 'https://mind.example/goals/execute');
+    assert.equal(captured.options.headers.Authorization, 'Bearer server-only-key');
+    assert.equal(captured.options.headers['X-API-Key'], 'server-only-key');
+    assert.deepEqual(JSON.parse(captured.options.body), { objective: 'test objective' });
+    assert.deepEqual(result, { accepted: true });
+  } finally {
+    global.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.MIND_API_URL;
+    else process.env.MIND_API_URL = previousUrl;
+    if (previousKey === undefined) delete process.env.MIND_API_KEY;
+    else process.env.MIND_API_KEY = previousKey;
+  }
+});
+
+test('callAutonomousMind fails closed on missing configuration and rejects auth failures', async () => {
+  const { callAutonomousMind } = require('../../api/ai');
+  const previousUrl = process.env.MIND_API_URL;
+  const previousKey = process.env.MIND_API_KEY;
+  const previousFetch = global.fetch;
+  delete process.env.MIND_API_URL;
+  delete process.env.MIND_API_KEY;
+  await assert.rejects(callAutonomousMind('/goals/execute', {}), /إعدادات العقل المستقل غير مكتملة/);
+  process.env.MIND_API_URL = 'https://mind.example';
+  process.env.MIND_API_KEY = 'bad-key';
+  global.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
+  try {
+    await assert.rejects(callAutonomousMind('/goals/execute', {}), /فشل التحقق من مفتاح العقل المستقل/);
+  } finally {
+    global.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.MIND_API_URL;
+    else process.env.MIND_API_URL = previousUrl;
+    if (previousKey === undefined) delete process.env.MIND_API_KEY;
+    else process.env.MIND_API_KEY = previousKey;
+  }
+});
+
+test('callAutonomousMind permits only bounded episode limits and method-path pairs', async () => {
+  const { callAutonomousMind } = require('../../api/ai');
+  const previousUrl = process.env.MIND_API_URL;
+  const previousKey = process.env.MIND_API_KEY;
+  const previousFetch = global.fetch;
+  process.env.MIND_API_URL = 'https://mind.example';
+  process.env.MIND_API_KEY = 'server-only-key';
+  let capturedUrl = '';
+  global.fetch = async (url) => {
+    capturedUrl = String(url);
+    return { ok: true, status: 200, json: async () => [] };
+  };
+  try {
+    await callAutonomousMind('/episodes?limit=10', null, 'GET');
+    assert.equal(capturedUrl, 'https://mind.example/episodes?limit=10');
+    await assert.rejects(callAutonomousMind('/episodes?limit=101', null, 'GET'), /بين 1 و100/);
+    await assert.rejects(callAutonomousMind('/goals/execute', null, 'GET'), /غير مسموح/);
+    await assert.rejects(callAutonomousMind('/policy?debug=true', null, 'GET'), /غير مسموح/);
+  } finally {
+    global.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.MIND_API_URL;
+    else process.env.MIND_API_URL = previousUrl;
+    if (previousKey === undefined) delete process.env.MIND_API_KEY;
+    else process.env.MIND_API_KEY = previousKey;
+  }
 });
