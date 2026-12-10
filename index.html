@@ -2137,7 +2137,7 @@
               }];
             }
           } else {
-            searchQuery = searchQuery.replace(/(?:استرجع|استخرج|ابحث|دور|اعرض|هات|اعطني|أعطني|في الذاكرة المحلية|من الذاكرة|من قسم الذاكرة|من الفهرس المحلي|المعلومات المعتمدة)/g, ' ').replace(/\s+/g, ' ').trim() || q;
+            searchQuery = searchQuery.replace(/(?:استرجع|استخرج|ابحث|دور|اعرض|هات|اعطني|أعطني|فاكر|تفتكر|لما|كنا اتكلمنا|اتكلمنا قبل كده|ناقشنا|اتفقنا|قررنا|قرارنا السابق|آخر مرة|اخر مرة|المحادثة السابقة|شات سابق|previous conversation|last time|we discussed|what did we decide|في الذاكرة المحلية|من الذاكرة|من قسم الذاكرة|من الفهرس المحلي|المعلومات المعتمدة|بخصوص|عليه)/gi, ' ').replace(/\s+/g, ' ').trim() || q;
             const hits = await searchLocalHybrid(searchQuery, 6);
             const relevant = hits.filter(hit => hit.coverage >= 0.18 || hit.dense >= 0.55);
             candidateHits = relevant.slice(0, 6);
