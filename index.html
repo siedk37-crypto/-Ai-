@@ -2308,9 +2308,16 @@ ${openTasks}` : ''}`);
           `السؤال: ${standaloneQ}\n\nأدلة الذاكرة المحلية (إن وجدت):\n${memoryCtx || 'لا توجد ذاكرة محلية ذات صلة مؤكدة.'}\n\nمصادر الإنترنت (Tavily، بعد إزالة التكرار والتحقق من التاريخ):\n${webCtx}\n\nاكتب إجابة طبيعية ومباشرة. في الأخبار التزم بعدد الأخبار المؤهلة فقط، ولا تضف خبرًا غير مدعوم:`,
           researchIntent.topic === 'news' ? 1100 : 850
         );
+        const evidenceUrls = [...memoryHits, ...webResults].map(item => item.url).filter(Boolean);
+        const outputCheck = window.SadeemCore && typeof window.SadeemCore.sanitizeResearchOutput === 'function'
+          ? window.SadeemCore.sanitizeResearchOutput(answer, evidenceUrls, webResults.length)
+          : { text: answer, removedReferences: 0 };
+        const checkedAnswer = outputCheck.removedReferences
+          ? outputCheck.text + '\n\nملاحظة تحقق: حُذفت إحالات أو روابط لم تطابق المصادر المسترجعة.'
+          : outputCheck.text;
         state.chatHistory[loadingIdx] = {
-          role: 'assistant', text: answer,
-          meta: `${memoryHits.length ? 'البحث الموحد (الذاكرة + Tavily)' : 'البحث عبر الإنترنت (Tavily)'}${staged ? ` — تم حفظ ${staged} مصادر للمراجعة` : ''}`,
+          role: 'assistant', text: checkedAnswer,
+          meta: `${memoryHits.length ? 'البحث الموحد (الذاكرة + Tavily)' : 'البحث عبر الإنترنت (Tavily)'}${staged ? ` — تم حفظ ${staged} مصادر للمراجعة` : ''}${outputCheck.removedReferences ? ' — فحص الإحالات' : ''}`,
           sources: [...memoryHits.map(r => ({ ...r, type: 'local' })), ...webResults]
         };
       } catch (err) {
