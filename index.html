@@ -720,7 +720,7 @@
       library: [],
       assistants: [],
       activeAssistant: null,
-      plugins: { webSearch: true, imageGen: true, audioPod: true, docsExport: true, driveSync: true },
+      plugins: { imageGen: true, audioPod: true, docsExport: true, driveSync: true },
       devMode: false,
       lastEngineTag: '',
       skills: [],
@@ -2516,7 +2516,7 @@ ${openTasks}` : ''}`);
         state.userDocs.push({ id: 'DOC_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), title: new URL(res.url).hostname + ' — صفحة ويب', url: res.url, origin: 'web_extract', text: res.content });
         safeSet(STORAGE_KEYS.DOCS, state.userDocs);
         state.library = safeGet(STORAGE_KEYS.LIBRARY, []);
-      state.plugins = safeGet(STORAGE_KEYS.PLUGINS, { webSearch: true, imageGen: true, audioPod: true, docsExport: true, driveSync: true });
+      state.plugins = safeGet(STORAGE_KEYS.PLUGINS, { imageGen: true, audioPod: true, docsExport: true, driveSync: true });
       state.devMode = safeGet(STORAGE_KEYS.DEV_MODE, false);
       const DEFAULT_ASSISTANTS = [
         { id: 'ASST_MKT', emoji: '📈', name: 'مستشار المشاريع والتسويق', prompt: 'خبير تسويق ومبيعات ودراسات جدوى في السوق المصري والعربي. يرد بالأرقام والخطوات العملية.', builtin: true },
