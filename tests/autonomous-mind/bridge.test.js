@@ -253,3 +253,30 @@ test('callAutonomousMind fails closed on missing configuration and rejects auth 
     else process.env.MIND_API_KEY = previousKey;
   }
 });
+
+test('callAutonomousMind permits only bounded episode limits and method-path pairs', async () => {
+  const { callAutonomousMind } = require('../../api/ai');
+  const previousUrl = process.env.MIND_API_URL;
+  const previousKey = process.env.MIND_API_KEY;
+  const previousFetch = global.fetch;
+  process.env.MIND_API_URL = 'https://mind.example';
+  process.env.MIND_API_KEY = 'server-only-key';
+  let capturedUrl = '';
+  global.fetch = async (url) => {
+    capturedUrl = String(url);
+    return { ok: true, status: 200, json: async () => [] };
+  };
+  try {
+    await callAutonomousMind('/episodes?limit=10', null, 'GET');
+    assert.equal(capturedUrl, 'https://mind.example/episodes?limit=10');
+    await assert.rejects(callAutonomousMind('/episodes?limit=101', null, 'GET'), /بين 1 و100/);
+    await assert.rejects(callAutonomousMind('/goals/execute', null, 'GET'), /غير مسموح/);
+    await assert.rejects(callAutonomousMind('/policy?debug=true', null, 'GET'), /غير مسموح/);
+  } finally {
+    global.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.MIND_API_URL;
+    else process.env.MIND_API_URL = previousUrl;
+    if (previousKey === undefined) delete process.env.MIND_API_KEY;
+    else process.env.MIND_API_KEY = previousKey;
+  }
+});
