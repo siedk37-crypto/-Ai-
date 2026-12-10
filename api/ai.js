@@ -3,6 +3,58 @@ const { isOwnerRequest, isSameOrigin } = require('../server/owner-session');
 // Smart Auto-Router & Failover Proxy:
 // Gemini + Grok (xAI) + Groq + OpenAI + Tavily + Nano Banana 2.1 + HF FLUX.1 Fallback + Google Veo
 
+
+async function callAutonomousMind(endpoint, payload = null, method = "POST") {
+  const baseUrl = String(process.env.MIND_API_URL || process.env.AUTONOMOUS_MIND_API_URL || '').replace(/\\/+$/, '');
+  const apiKey = String(process.env.MIND_API_KEY || process.env.AUTONOMOUS_MIND_API_TOKEN || '');
+
+  if (!baseUrl || !apiKey) throw new Error("إعدادات العقل المستقل غير مكتملة في البيئة.");
+
+  const verb = String(method || 'POST').toUpperCase();
+  if (!['GET', 'POST'].includes(verb)) throw new Error('طريقة طلب غير مدعومة للعقل المستقل.');
+
+  let base;
+  let target;
+  try {
+    base = new URL(baseUrl);
+    target = new URL(String(endpoint || ''), baseUrl + '/');
+  } catch (_) {
+    throw new Error('رابط العقل المستقل غير صالح.');
+  }
+
+  const allowedPaths = new Set(['/goals/execute', '/episodes', '/policy']);
+  if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash ||
+      target.origin !== base.origin || !allowedPaths.has(target.pathname) || target.search || target.hash) {
+    throw new Error('مسار أو رابط العقل المستقل غير مسموح.');
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(target.toString(), {
+      method: verb,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+        'X-API-Key': apiKey
+      },
+      body: verb !== 'GET' && payload !== null ? JSON.stringify(payload) : undefined,
+      signal: controller.signal
+    });
+    if (res.status === 401 || res.status === 403) {
+      throw new Error('فشل التحقق من مفتاح العقل المستقل (تأكد من API Key).');
+    }
+    if (!res.ok) throw new Error(`خطأ من العقل المستقل: HTTP ${res.status}`);
+    try {
+      return await res.json();
+    } catch (_) {
+      throw new Error('استجابة العقل المستقل ليست JSON صالحًا.');
+    }
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 module.exports = async function handler(req, res) {
   // CORS is browser policy, not authentication. Configure exact frontend origins in
   // SADEEM_ALLOWED_ORIGINS (comma-separated); same-origin requests need no CORS header.
@@ -520,3 +572,5 @@ module.exports = async function handler(req, res) {
     return res.status(500).json({ ok: false, error: err.message });
   }
 };
+
+module.exports.callAutonomousMind = callAutonomousMind;
