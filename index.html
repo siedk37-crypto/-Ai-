@@ -907,7 +907,7 @@
         const transcript = session.messages
           .filter(message => message && (message.role === 'user' || message.role === 'assistant') && String(message.text || '').trim())
           .map(message => `${message.role === 'user' ? 'المستخدم' : 'سَديم'}: ${String(message.text).slice(0, 2400)}`)
-          .join('\\n');
+          .join('\n');
         if (transcript.length < 30) continue;
         for (const part of chunkText(transcript)) {
           const content = String(part || '').trim();
