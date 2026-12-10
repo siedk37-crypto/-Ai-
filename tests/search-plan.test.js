@@ -36,3 +36,27 @@ test('returns an explicit plan record and does not mutate input', () => {
   assert.equal(plan.strategy, 'normalize');
   assert.equal(plan.query, 'أخبار DeepSeek');
 });
+
+
+test('routes current and news queries to web search with the right date window', () => {
+  const classifier = require('../core/search-plan').classifySearchIntent;
+  const news = classifier('ابحث عبر الإنترنت باستخدام Tavily عن آخر أخبار الذكاء الاصطناعي المنشورة خلال آخر 24 ساعة. أرجع 3 أخبار حقيقية مع روابط المصادر.');
+  assert.equal(news.requiresWeb, true);
+  assert.equal(news.topic, 'news');
+  assert.equal(news.days, 1);
+  const current = classifier('سعر الدولار اليوم');
+  assert.equal(current.requiresWeb, true);
+  assert.equal(current.timeRange, 'day');
+});
+
+test('keeps stable conversational requests out of forced web routing', () => {
+  const intent = require('../core/search-plan').classifySearchIntent('ساعدني أرتب أفكاري وأحدد أولوياتي');
+  assert.equal(intent.requiresWeb, false);
+  assert.equal(intent.topic, 'general');
+});
+
+
+test('strips search instructions and keeps the actual topic', () => {
+  const query = createSearchPlan('ابحث عبر الإنترنت باستخدام Tavily عن آخر أخبار الذكاء الاصطناعي المنشورة خلال آخر 24 ساعة. أرجع 3 أخبار حقيقية مع روابط المصادر.').query;
+  assert.equal(query, 'آخر أخبار الذكاء الاصطناعي المنشورة خلال آخر 24 ساعة');
+});

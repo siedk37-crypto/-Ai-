@@ -86,6 +86,17 @@ module.exports = async function handler(req, res) {
       if (!Number.isFinite(maxResults) || maxResults < 1) return res.status(400).json({ ok: false, error: 'Invalid maxResults' });
       body.maxResults = Math.min(Math.floor(maxResults), 5);
     }
+    if (body.topic !== undefined && !['general', 'news', 'finance'].includes(body.topic)) {
+      return res.status(400).json({ ok: false, error: 'Invalid topic' });
+    }
+    if (body.days !== undefined) {
+      const days = Number(body.days);
+      if (!Number.isInteger(days) || days < 1 || days > 365) return res.status(400).json({ ok: false, error: 'Invalid days' });
+      body.days = days;
+    }
+    if (body.timeRange !== undefined && !['day', 'week', 'month', 'year'].includes(body.timeRange)) {
+      return res.status(400).json({ ok: false, error: 'Invalid timeRange' });
+    }
     if (action === 'image' && String(body.prompt || '').length > 4000) {
       return res.status(413).json({ ok: false, error: 'Image prompt is too long' });
     }
@@ -120,7 +131,10 @@ module.exports = async function handler(req, res) {
           query: body.query || '',
           search_depth: 'advanced',
           max_results: body.maxResults || 4,
-          include_answer: false
+          include_answer: false,
+          ...(body.topic ? { topic: body.topic } : {}),
+          ...(body.days ? { days: body.days } : {}),
+          ...(body.timeRange ? { time_range: body.timeRange } : {})
         })
       });
       const data = await r.json();
