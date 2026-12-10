@@ -2198,7 +2198,9 @@ ${openTasks}` : ''}`);
           return;
         }
 
-        const standaloneQ = await rewriteQueryWithHistory(q);
+        const standaloneQ = searchIntent.requiresWeb
+          ? ((window.SadeemSearchPlan && window.SadeemSearchPlan.createSearchPlan(q).query) || q)
+          : await rewriteQueryWithHistory(q);
         const localHits = await searchLocalHybrid(standaloneQ, 4);
         const isLocalEnough = localHits.length > 0 && await verifyLocalRelevance(standaloneQ, localHits);
 
