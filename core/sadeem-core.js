@@ -37,6 +37,40 @@
       : IDENTITY;
   }
 
+
+  function sanitizeResearchOutput(answer, allowedUrls, sourceCount) {
+    let text = typeof answer === 'string' ? answer : '';
+    let removedReferences = 0;
+    const allowed = new Set((Array.isArray(allowedUrls) ? allowedUrls : [])
+      .map(value => {
+        try {
+          const url = new URL(String(value));
+          if (!['http:', 'https:'].includes(url.protocol)) return '';
+          url.hash = '';
+          return url.toString().replace(/\/$/, '');
+        } catch (_) { return ''; }
+      }).filter(Boolean));
+    text = text.replace(/\[(\d{1,2})\]/g, (match, raw) => {
+      const index = Number(raw);
+      if (index >= 1 && index <= Math.max(0, Number(sourceCount) || 0)) return match;
+      removedReferences += 1;
+      return '';
+    });
+    text = text.replace(/https?:\/\/[^\s)\]}>]+/gi, raw => {
+      const candidate = raw.replace(/[.,،؛:!?]+$/g, '');
+      try {
+        const url = new URL(candidate);
+        url.hash = '';
+        const normalized = url.toString().replace(/\/$/, '');
+        if (allowed.has(normalized)) return candidate;
+      } catch (_) {}
+      removedReferences += 1;
+      return '';
+    });
+    text = text.replace(/[ \t]{2,}/g, ' ').replace(/ *\n */g, '\n').trim();
+    return Object.freeze({ text, removedReferences, valid: removedReferences === 0 });
+  }
+
   function normalizeTokens(text) {
     return String(text || '')
       .replace(/[\u064B-\u065F\u0640]/g, '')
@@ -140,6 +174,7 @@
 
   return Object.freeze({
     version: VERSION,
+    sanitizeResearchOutput,
     identity: IDENTITY,
     compose,
     selectRelevantFacts,

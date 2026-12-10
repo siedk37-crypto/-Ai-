@@ -1137,6 +1137,10 @@
     }
 
     async function callGemini(systemPrompt, userPrompt, maxTokens = 700, imageObj = null) {
+      // One provider-neutral identity contract applies to every model and task.
+      const unifiedSystemPrompt = window.SadeemCore && typeof window.SadeemCore.compose === 'function'
+        ? window.SadeemCore.compose(systemPrompt)
+        : systemPrompt;
       // Retry server capability discovery at request time. The initial status
       // check can fail transiently or finish after the first user request.
       if (!hasServerAI()) {
@@ -1154,7 +1158,7 @@
       if (hasServerAI()) {
         const d = await callServerProxy({
           action: 'chat',
-          systemPrompt,
+          systemPrompt: unifiedSystemPrompt,
           userPrompt,
           maxTokens,
           imageObj,
@@ -1186,7 +1190,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            system_instruction: { parts: [{ text: systemPrompt }] },
+            system_instruction: { parts: [{ text: unifiedSystemPrompt }] },
             contents: [{ role: 'user', parts: userParts }],
             generationConfig: { temperature: 0.25, maxOutputTokens: maxTokens }
           })
@@ -2231,7 +2235,7 @@ ${openTasks}` : ''}`);
         const localHits = await searchLocalHybrid(standaloneQ, 4);
         const isLocalEnough = localHits.length > 0 && await verifyLocalRelevance(standaloneQ, localHits);
 
-        if (isLocalEnough && !searchIntent.requiresWeb) {
+        if (isLocalEnough && !allowWeb) {
           const selected = localHits.slice(0, 3);
           const ctx = selected.map((r, i) => `[${i + 1}] العنوان: ${r.title}\nالمحتوى: ${r.content.slice(0, 900)}`).join('\n\n');
           const answer = await callGemini(
@@ -2257,7 +2261,13 @@ ${openTasks}` : ''}`);
 
         state.chatHistory[loadingIdx].text = 'جارٍ البحث على الإنترنت عبر Tavily...';
         renderChat();
-        const webResults = await searchTavily(standaloneQ, researchIntent.topic === 'news' ? 5 : 4, researchIntent);
+        let webResults = [];
+        let webSearchError = '';
+        try {
+          webResults = await searchTavily(standaloneQ, researchIntent.topic === 'news' ? 5 : 4, researchIntent);
+        } catch (searchError) {
+          webSearchError = searchError && searchError.message ? searchError.message : 'تعذر الوصول إلى البحث الخارجي.';
+        }
 
         if (!webResults.length) {
           if (researchIntent.topic === 'news') {
@@ -2267,6 +2277,15 @@ ${openTasks}` : ''}`);
               meta: 'نتائج إخبارية غير كافية',
               sources: []
             };
+          } else if (isLocalEnough) {
+            const selected = localHits.slice(0, 4);
+            const localContext = selected.map((r, i) => `[ذاكرة ${i + 1}] العنوان: ${r.title}\nالمحتوى: ${r.content.slice(0, 1000)}`).join('\n\n');
+            const localAnswer = await callGemini(
+              `أنت سَديم. أجب من الأدلة المحلية فقط، وصرّح بأن البحث الخارجي تعذر ولم تستخدمه. لا تكمل أي نقص بالتخمين.\n${profileNote}`,
+              `السؤال: ${standaloneQ}\n\nالأدلة المحلية:\n${localContext}\n\nحالة البحث الخارجي: ${webSearchError || 'لم تُرجع نتائج مؤهلة.'}\n\nأجب اعتمادًا على الأدلة المحلية فقط:`,
+              850
+            );
+            state.chatHistory[loadingIdx] = { role: 'assistant', text: localAnswer, meta: 'الذاكرة المحلية — البحث الخارجي غير متاح', sources: selected.map(r => ({ ...r, type: 'local' })) };
           } else if (mode === 'personal') {
             const promptWithHist = histCtx ? `سياق المحادثة السابقة:\n${histCtx}\n\nالطلب الجديد: ${q}` : q;
             const ans = await callGemini(`أنت مساعد شخصي عربي ذكي.${profileNote}`, promptWithHist, 700);
@@ -2289,9 +2308,16 @@ ${openTasks}` : ''}`);
           `السؤال: ${standaloneQ}\n\nأدلة الذاكرة المحلية (إن وجدت):\n${memoryCtx || 'لا توجد ذاكرة محلية ذات صلة مؤكدة.'}\n\nمصادر الإنترنت (Tavily، بعد إزالة التكرار والتحقق من التاريخ):\n${webCtx}\n\nاكتب إجابة طبيعية ومباشرة. في الأخبار التزم بعدد الأخبار المؤهلة فقط، ولا تضف خبرًا غير مدعوم:`,
           researchIntent.topic === 'news' ? 1100 : 850
         );
+        const evidenceUrls = [...memoryHits, ...webResults].map(item => item.url).filter(Boolean);
+        const outputCheck = window.SadeemCore && typeof window.SadeemCore.sanitizeResearchOutput === 'function'
+          ? window.SadeemCore.sanitizeResearchOutput(answer, evidenceUrls, webResults.length)
+          : { text: answer, removedReferences: 0 };
+        const checkedAnswer = outputCheck.removedReferences
+          ? outputCheck.text + '\n\nملاحظة تحقق: حُذفت إحالات أو روابط لم تطابق المصادر المسترجعة.'
+          : outputCheck.text;
         state.chatHistory[loadingIdx] = {
-          role: 'assistant', text: answer,
-          meta: `${memoryHits.length ? 'البحث الموحد (الذاكرة + Tavily)' : 'البحث عبر الإنترنت (Tavily)'}${staged ? ` — تم حفظ ${staged} مصادر للمراجعة` : ''}`,
+          role: 'assistant', text: checkedAnswer,
+          meta: `${memoryHits.length ? 'البحث الموحد (الذاكرة + Tavily)' : 'البحث عبر الإنترنت (Tavily)'}${staged ? ` — تم حفظ ${staged} مصادر للمراجعة` : ''}${outputCheck.removedReferences ? ' — فحص الإحالات' : ''}`,
           sources: [...memoryHits.map(r => ({ ...r, type: 'local' })), ...webResults]
         };
       } catch (err) {
