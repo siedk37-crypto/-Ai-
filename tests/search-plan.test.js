@@ -37,7 +37,8 @@ test('returns an explicit plan record and does not mutate input', () => {
   assert.equal(plan.query, 'أخبار DeepSeek');
 });
 
-\ntest('routes current and news queries to web search with the right date window', () => {
+
+test('routes current and news queries to web search with the right date window', () => {
   const classifier = require('../core/search-plan').classifySearchIntent;
   const news = classifier('ابحث عبر الإنترنت باستخدام Tavily عن آخر أخبار الذكاء الاصطناعي المنشورة خلال آخر 24 ساعة. أرجع 3 أخبار حقيقية مع روابط المصادر.');
   assert.equal(news.requiresWeb, true);
@@ -54,7 +55,8 @@ test('keeps stable conversational requests out of forced web routing', () => {
   assert.equal(intent.topic, 'general');
 });
 
-\ntest('strips search instructions and keeps the actual topic', () => {
+
+test('strips search instructions and keeps the actual topic', () => {
   const query = createSearchPlan('ابحث عبر الإنترنت باستخدام Tavily عن آخر أخبار الذكاء الاصطناعي المنشورة خلال آخر 24 ساعة. أرجع 3 أخبار حقيقية مع روابط المصادر.').query;
   assert.equal(query, 'آخر أخبار الذكاء الاصطناعي المنشورة خلال آخر 24 ساعة');
 });
