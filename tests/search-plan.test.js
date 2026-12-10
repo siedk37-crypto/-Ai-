@@ -36,3 +36,20 @@ test('returns an explicit plan record and does not mutate input', () => {
   assert.equal(plan.strategy, 'normalize');
   assert.equal(plan.query, 'أخبار DeepSeek');
 });
+
+\ntest('routes current and news queries to web search with the right date window', () => {
+  const classifier = require('../core/search-plan').classifySearchIntent;
+  const news = classifier('آخر أخبار الذكاء الاصطناعي خلال آخر 24 ساعة');
+  assert.equal(news.requiresWeb, true);
+  assert.equal(news.topic, 'news');
+  assert.equal(news.days, 1);
+  const current = classifier('سعر الدولار اليوم');
+  assert.equal(current.requiresWeb, true);
+  assert.equal(current.timeRange, 'day');
+});
+
+test('keeps stable conversational requests out of forced web routing', () => {
+  const intent = require('../core/search-plan').classifySearchIntent('ساعدني أرتب أفكاري وأحدد أولوياتي');
+  assert.equal(intent.requiresWeb, false);
+  assert.equal(intent.topic, 'general');
+});
