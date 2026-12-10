@@ -21,6 +21,28 @@ test('handles empty and non-string task prompts safely', () => {
   assert.equal(SadeemCore.compose(null), SadeemCore.identity);
 });
 
+
+test('removes citations and URLs that are not present in retrieved evidence', () => {
+  const checked = SadeemCore.sanitizeResearchOutput(
+    'المعلومة [1] ومصدرها https://example.com/story. وإحالة غير صحيحة [3] ورابط مختلق https://fake.example/x',
+    ['https://example.com/story'],
+    2
+  );
+  assert.equal(checked.valid, false);
+  assert.equal(checked.removedReferences, 2);
+  assert.match(checked.text, /\[1\]/);
+  assert.match(checked.text, /https:\/\/example\.com\/story/);
+  assert.doesNotMatch(checked.text, /\[3\]/);
+  assert.doesNotMatch(checked.text, /fake\.example/);
+});
+
+test('keeps the response intact when all source references are grounded', () => {
+  const input = 'النتيجة [1] — https://example.com/story';
+  const checked = SadeemCore.sanitizeResearchOutput(input, ['https://example.com/story'], 1);
+  assert.equal(checked.valid, true);
+  assert.equal(checked.text, input);
+});
+
 test('selects relevant learned facts without mutating the original list', () => {
   const facts = [
     { id: 'a', text: 'المستخدم يعمل على متجر إلكتروني في مصر' },
