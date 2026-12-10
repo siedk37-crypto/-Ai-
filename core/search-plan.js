@@ -51,5 +51,19 @@
     };
   }
 
-  return Object.freeze({ createSearchPlan });
+  function classifySearchIntent(input) {
+    const text = normalizeWhitespace(input).toLowerCase();
+    const news = /(?:\bnews\b|\bheadlines?\b|\blatest news\b|اخبار|أخبار|خبر|الاخبار|الأخبار|آخر المستجدات|اخر المستجدات)/i.test(text);
+    const lastDay = /(?:آخر\s*24\s*ساعة|اخر\s*24\s*ساعة|24\s*ساعة|اليوم|نهارده|النهارده|today|last\s+24\s+hours?|past\s+24\s+hours?)/i.test(text);
+    const freshness = /(?:أحدث|احدث|آخر|اخر|حالياً|حاليا|الآن|دلوقتي|مؤخراً|مؤخرا|جديد|الجديد|current|currently|latest|recent|recently|today|this week|this month)/i.test(text);
+    const requiresWeb = news || freshness;
+    return Object.freeze({
+      requiresWeb,
+      topic: news ? 'news' : 'general',
+      days: news ? (lastDay ? 1 : 3) : null,
+      timeRange: !news && lastDay ? 'day' : null
+    });
+  }
+
+  return Object.freeze({ createSearchPlan, classifySearchIntent });
 });
