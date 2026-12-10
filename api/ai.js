@@ -32,7 +32,7 @@ async function callAutonomousMind(endpoint, payload = null, method = "POST") {
     const keys = Array.from(target.searchParams.keys());
     const limit = target.searchParams.get('limit');
     if (keys.some(key => key !== 'limit') ||
-        (limit !== null && (!/^\\d+$/.test(limit) || Number(limit) < 1 || Number(limit) > 100))) {
+        (limit !== null && (!/^\d+$/.test(limit) || Number(limit) < 1 || Number(limit) > 100))) {
       throw new Error('حد نتائج الذاكرة يجب أن يكون بين 1 و100.');
     }
   } else if (target.search) {
