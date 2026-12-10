@@ -13,7 +13,7 @@
 
   function requestedCount(input, fallback = 3) {
     const text = normalizeDigits(input);
-    const match = text.match(/(?:^|\\s)([1-9]\\d?)\\s*(?:أخبار|اخبار|خبر|مصادر|نتائج)/i);
+    const match = text.match(/(?:^|\s)([1-9]\d?)\s*(?:أخبار|اخبار|خبر|مصادر|نتائج)/i);
     if (!match) return Math.max(1, Math.min(5, Number(fallback) || 3));
     return Math.max(1, Math.min(5, Number(match[1])));
   }
@@ -26,10 +26,10 @@
       for (const key of Array.from(url.searchParams.keys())) {
         if (/^(utm_.+|fbclid|gclid|mc_cid|mc_eid|ref_src)$/i.test(key)) url.searchParams.delete(key);
       }
-      url.hostname = url.hostname.toLowerCase().replace(/^www\\./, '');
-      if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\\/+$/, '');
+      url.hostname = url.hostname.toLowerCase().replace(/^www\./, '');
+      if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, '');
       url.searchParams.sort();
-      return url.toString().replace(/\\/$/, url.pathname === '/' ? '/' : '');
+      return url.toString().replace(/\/$/, url.pathname === '/' ? '/' : '');
     } catch (_) {
       return '';
     }
@@ -39,13 +39,13 @@
     return String(value || '')
       .normalize('NFKC')
       .toLowerCase()
-      .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
       .replace(/[أإآ]/g, 'ا')
       .replace(/ة/g, 'ه')
       .replace(/ى/g, 'ي')
-      .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
       .trim()
-      .replace(/\\s+/g, ' ');
+      .replace(/\s+/g, ' ');
   }
 
   function titleSimilarity(a, b) {
@@ -60,7 +60,7 @@
   function parsePublicationDate(value) {
     const raw = String(value || '').trim();
     if (!raw) return null;
-    if (/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
       const timestamp = Date.parse(raw + 'T12:00:00Z');
       return Number.isFinite(timestamp) ? { timestamp, precision: 'day' } : null;
     }
@@ -92,7 +92,7 @@
         title,
         url,
         publicationDatePrecision: date ? date.precision : 'unknown',
-        _host: new URL(url).hostname.replace(/^www\\./, ''),
+        _host: new URL(url).hostname.replace(/^www\./, ''),
         _score: Number.isFinite(Number(item.score)) ? Number(item.score) : 0
       });
     }
