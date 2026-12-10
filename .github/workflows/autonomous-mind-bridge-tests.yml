@@ -7,6 +7,7 @@ on:
     paths:
       - "index.html"
       - "api/autonomous-mind.js"
+      - "api/ai.js"
       - "server/autonomous-mind/**"
       - "tests/autonomous-mind/**"
       - ".github/workflows/autonomous-mind-bridge-tests.yml"
@@ -34,6 +35,7 @@ jobs:
           node-version: 22
       - name: Check bridge JavaScript syntax
         run: |
+          node --check api/ai.js
           node --check api/autonomous-mind.js
           node --check server/autonomous-mind/client.js
           node --check server/autonomous-mind/plan-schema.js
