@@ -31,6 +31,8 @@ jobs:
           node --check api/ai.js
           node --check core/sadeem-core.js
           node --check core/search-plan.js
+          node --check core/research-quality.js
+          node --check tests/research-quality.test.js
           node --check tests/api-ai-deepseek.test.js
           node --check tests/sadeem-core.test.js
           node --check tests/search-plan.test.js
