@@ -2100,7 +2100,7 @@
         }
 
         // Smart Intent Router: in personal mode, skip slow local/web search for persona setup, roleplay, advice, or conversational follow-ups
-        const isMemoryLookupRequest = /(?:استرجع|استخرج|ابحث|دور|اعرض|هات|اعطني|أعطني|ما هي|ما هو|ما الذي|ايه|إيه).{0,55}(?:الذاكرة|المعلومات المعتمدة|المعلومة المعتمدة|الفهرس المحلي|الذاكرة المحلية)|(?:الذاكرة المحلية|المعلومات المعتمدة|آخر معلومة اعتمدتها|اخر معلومة اعتمدتها|ما الذي اعتمدته|فاكر|تفتكر|كنا اتكلمنا|اتكلمنا قبل كده|ناقشنا|اتفقنا|قررنا|قرارنا السابق|آخر مرة|اخر مرة|المحادثة السابقة|شات سابق|previous conversation|last time|we discussed|what did we decide)/i.test(q);
+        const isMemoryLookupRequest = /(?:استرجع|استخرج|ابحث|دور|اعرض|هات|اعطني|أعطني|ما هي|ما هو|ما الذي|ايه|إيه).{0,55}(?:الذاكرة|المعلومات المعتمدة|المعلومة المعتمدة|الفهرس المحلي|الذاكرة المحلية)|(?:الذاكرة المحلية|المعلومات المعتمدة|آخر معلومة اعتمدتها|اخر معلومة اعتمدتها|ما الذي اعتمدته|فاكر|تفتكر|كنا اتكلمنا|اتكلمنا عن|اتكلمنا قبل كده|تكلمنا عن|تحدثنا عن|سبق وذكرنا|ناقشنا|اتفقنا|قررنا|قرارنا السابق|آخر مرة|اخر مرة|المحادثة السابقة|شات سابق|previous conversation|last time|we discussed|what did we decide)/i.test(q);
         const isLatestApprovedRequest = /(?:آخر|اخر|أحدث|احدث).{0,35}(?:معلومة|معلومات|سجل|عنصر).{0,55}(?:اعتمد|موافق|ذاكرة|حفظ)|(?:استرجع|اعرض|هات).{0,35}(?:آخر|اخر).{0,25}(?:اعتمد|معلومة)/i.test(q);
 
         const searchIntent = window.SadeemSearchPlan && window.SadeemSearchPlan.classifySearchIntent
@@ -2137,7 +2137,7 @@
               }];
             }
           } else {
-            searchQuery = searchQuery.replace(/(?:استرجع|استخرج|ابحث|دور|اعرض|هات|اعطني|أعطني|فاكر|تفتكر|لما|كنا اتكلمنا|اتكلمنا قبل كده|ناقشنا|اتفقنا|قررنا|قرارنا السابق|آخر مرة|اخر مرة|المحادثة السابقة|شات سابق|previous conversation|last time|we discussed|what did we decide|في الذاكرة المحلية|من الذاكرة|من قسم الذاكرة|من الفهرس المحلي|المعلومات المعتمدة|بخصوص|عليه)/gi, ' ').replace(/\s+/g, ' ').trim() || q;
+            searchQuery = searchQuery.replace(/(?:استرجع|استخرج|ابحث|دور|اعرض|هات|اعطني|أعطني|فاكر|تفتكر|لما|كنا اتكلمنا|اتكلمنا|تكلمنا|تحدثنا|ناقشنا|اتفقنا|قررنا|قرارنا السابق|آخر مرة|اخر مرة|المحادثة السابقة|شات سابق|previous conversation|last time|we discussed|what did we decide|في الذاكرة المحلية|من الذاكرة|من قسم الذاكرة|من الفهرس المحلي|المعلومات المعتمدة|بخصوص|عليه)/gi, ' ').replace(/\s+/g, ' ').trim() || q;
             const hits = await searchLocalHybrid(searchQuery, 6);
             const relevant = hits.filter(hit => hit.coverage >= 0.18 || hit.dense >= 0.55);
             candidateHits = relevant.slice(0, 6);
