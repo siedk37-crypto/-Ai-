@@ -1333,7 +1333,7 @@
       const resp = await fetch('https://api.tavily.com/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ api_key: key, query: searchQuery, search_depth: 'advanced', max_results: maxResults, include_answer: false, ...searchOptions })
+        body: JSON.stringify({ api_key: key, query: searchQuery, search_depth: 'advanced', max_results: maxResults, include_answer: false, ...(intent.topic && intent.topic !== 'general' ? { topic: intent.topic } : {}), ...(Number.isInteger(intent.days) && intent.days > 0 ? { days: intent.days } : {}), ...(intent.timeRange ? { time_range: intent.timeRange } : {}) })
       });
       if (!resp.ok) {
         const errTxt = await resp.text().catch(() => '');
