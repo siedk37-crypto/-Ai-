@@ -5,7 +5,7 @@ const { isOwnerRequest, isSameOrigin } = require('../server/owner-session');
 
 
 async function callAutonomousMind(endpoint, payload = null, method = "POST") {
-  const baseUrl = String(process.env.MIND_API_URL || process.env.AUTONOMOUS_MIND_API_URL || '').replace(/\\/+$/, '');
+  const baseUrl = String(process.env.MIND_API_URL || process.env.AUTONOMOUS_MIND_API_URL || '').replace(/\/+$/, '');
   const apiKey = String(process.env.MIND_API_KEY || process.env.AUTONOMOUS_MIND_API_TOKEN || '');
 
   if (!baseUrl || !apiKey) throw new Error("إعدادات العقل المستقل غير مكتملة في البيئة.");
