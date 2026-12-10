@@ -902,6 +902,26 @@
         if (!rec || !String(rec.claim || '').trim()) continue;
         chunks.push({ kind: 'approved', recordId: rec.id || '', title: rec.sourceName || rec.topic || 'ذاكرة معتمدة', url: rec.url || '', content: String(rec.claim), tokens: tokenizeArabic(String(rec.claim)) });
       }
+      for (const session of (Array.isArray(state.sessions) ? state.sessions : []).slice(0, 30)) {
+        if (!session || !Array.isArray(session.messages)) continue;
+        const transcript = session.messages
+          .filter(message => message && (message.role === 'user' || message.role === 'assistant') && String(message.text || '').trim())
+          .map(message => `${message.role === 'user' ? 'المستخدم' : 'سَديم'}: ${String(message.text).slice(0, 2400)}`)
+          .join('\\n');
+        if (transcript.length < 30) continue;
+        for (const part of chunkText(transcript)) {
+          const content = String(part || '').trim();
+          if (!content) continue;
+          chunks.push({
+            kind: 'conversation',
+            recordId: session.id || '',
+            title: `محادثة سابقة: ${String(session.title || 'محادثة محفوظة').slice(0, 80)}`,
+            url: '',
+            content,
+            tokens: tokenizeArabic(content)
+          });
+        }
+      }
       const N = chunks.length || 1;
       const df = new Map();
       let totalLen = 0;
@@ -2614,6 +2634,7 @@ ${openTasks}` : ''}`);
       else state.sessions.unshift(entry);
       state.sessions = state.sessions.slice(0, 30);
       safeSet(STORAGE_KEYS.SESSIONS, state.sessions);
+      rebuildIndex();
       renderSessionsList();
     }
 
@@ -3695,6 +3716,7 @@ ${openTasks}` : ''}`);
         state.embCache = idbEmb;
       }
       state.sessions = Array.isArray(idbSes) ? idbSes : safeGet(STORAGE_KEYS.SESSIONS, []);
+      rebuildIndex();
       renderSessionsList();
     })();
   </script>
