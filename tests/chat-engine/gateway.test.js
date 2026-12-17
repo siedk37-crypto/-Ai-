@@ -14,7 +14,7 @@ function response(status, payload) {
 
 test('provider order honors DeepSeek and other explicit route hints', () => {
   assert.deepEqual(providerOrder('deepseek'), ['deepseek', 'gemini', 'openrouter', 'grok', 'groq', 'openai']);
-  assert.deepEqual(providerOrder('grok'), ['grok', 'gemini', 'deepseek', 'openrouter', 'groq', 'openai']);
+  assert.deepEqual(providerOrder('grok'), ['grok', 'openrouter', 'gemini', 'deepseek', 'groq', 'openai']);
   assert.deepEqual(providerOrder('unknown'), ['gemini', 'deepseek', 'openrouter', 'grok', 'groq', 'openai']);
 });
 

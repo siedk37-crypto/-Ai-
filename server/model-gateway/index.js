@@ -14,10 +14,15 @@ function providerKeys(env) {
 }
 
 function providerOrder(routeHint) {
-  if (routeHint && routeHint !== 'auto' && PROVIDERS.includes(routeHint)) {
-    return [routeHint, ...PROVIDERS.filter(name => name !== routeHint)];
-  }
-  return [...PROVIDERS];
+  const legacyOrders = {
+    gemini: ['gemini', 'deepseek', 'openrouter', 'grok', 'groq', 'openai'],
+    deepseek: ['deepseek', 'gemini', 'openrouter', 'grok', 'groq', 'openai'],
+    openrouter: ['openrouter', 'gemini', 'deepseek', 'grok', 'groq', 'openai'],
+    grok: ['grok', 'openrouter', 'gemini', 'deepseek', 'groq', 'openai'],
+    groq: ['groq', 'gemini', 'deepseek', 'openrouter', 'grok', 'openai'],
+    openai: ['openai', 'gemini', 'deepseek', 'openrouter', 'grok', 'groq']
+  };
+  return legacyOrders[routeHint] ? [...legacyOrders[routeHint]] : [...PROVIDERS];
 }
 
 function createAbortController(parentSignal, timeoutMs) {
