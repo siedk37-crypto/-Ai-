@@ -72,7 +72,7 @@ test('keeps legacy image priority and never routes images to DeepSeek', async ()
   assert.equal(result.text, 'Image understood');
   assert.equal(called.length, 5);
   assert.ok(called.slice(0, 4).every(url => url.includes('generativelanguage.googleapis.com')));
-  assert.match(called[4], /api\\.openai\\.com/);
+  assert.match(called[4], /api\.openai\.com/);
 });
 
 test('routes image input to Gemini using inline image data', async () => {
