@@ -1,5 +1,6 @@
 'use strict';
 
+const { isSameOrigin } = require('../server/owner-session');
 const { createChatEngine } = require('../server/chat-engine');
 const { ChatInputError } = require('../server/chat-engine/contracts');
 
@@ -33,10 +34,24 @@ module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
+  const origin = String(req.headers.origin || '');
+  const allowedOrigins = String(process.env.SADEEM_ALLOWED_ORIGINS || '')
+    .split(',').map(value => value.trim()).filter(Boolean);
+  const allowedOrigin = !origin || allowedOrigins.includes(origin) || isSameOrigin(req);
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+
   if (req.method === 'OPTIONS') {
     res.setHeader('Allow', 'POST, OPTIONS');
+    if (!allowedOrigin) return res.status(403).end();
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     return res.status(204).end();
   }
+  if (!allowedOrigin) return res.status(403).json({ ok: false, error: 'طلب غير موثوق المصدر.' });
+
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST, OPTIONS');
     return res.status(405).json({ ok: false, error: 'Method not allowed' });

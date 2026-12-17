@@ -47,6 +47,44 @@ test('keeps the new endpoint disabled unless explicitly enabled', async () => {
   else process.env.SADEEM_CHAT_ENGINE_ENABLED = previous;
 });
 
+test('rejects preflight requests from untrusted origins', async () => {
+  const previous = process.env.SADEEM_ALLOWED_ORIGINS;
+  process.env.SADEEM_ALLOWED_ORIGINS = 'https://sadeem.example';
+  const req = makeRequest('OPTIONS', {}, { origin: 'https://attacker.example', host: 'sadeem.example' });
+  const res = makeResponse();
+  await handler(req, res);
+  assert.equal(res.statusCode, 403);
+  if (previous === undefined) delete process.env.SADEEM_ALLOWED_ORIGINS;
+  else process.env.SADEEM_ALLOWED_ORIGINS = previous;
+});
+
+test('allows configured origins and reflects the exact allowed origin', async () => {
+  const previous = process.env.SADEEM_ALLOWED_ORIGINS;
+  process.env.SADEEM_ALLOWED_ORIGINS = 'https://sadeem.example';
+  const req = makeRequest('OPTIONS', {}, { origin: 'https://sadeem.example', host: 'sadeem.example' });
+  const res = makeResponse();
+  await handler(req, res);
+  assert.equal(res.statusCode, 204);
+  assert.equal(res.headers['Access-Control-Allow-Origin'], 'https://sadeem.example');
+  if (previous === undefined) delete process.env.SADEEM_ALLOWED_ORIGINS;
+  else process.env.SADEEM_ALLOWED_ORIGINS = previous;
+});
+
+test('rejects POST requests carrying an untrusted browser origin', async () => {
+  const previous = process.env.SADEEM_ALLOWED_ORIGINS;
+  process.env.SADEEM_ALLOWED_ORIGINS = 'https://sadeem.example';
+  const req = makeRequest('POST', { action: 'status' }, {
+    origin: 'https://attacker.example',
+    host: 'sadeem.example',
+    'x-forwarded-for': '198.51.100.35'
+  });
+  const res = makeResponse();
+  await handler(req, res);
+  assert.equal(res.statusCode, 403);
+  if (previous === undefined) delete process.env.SADEEM_ALLOWED_ORIGINS;
+  else process.env.SADEEM_ALLOWED_ORIGINS = previous;
+});
+
 test('rejects unsupported HTTP methods', async () => {
   const req = makeRequest('GET');
   const res = makeResponse();

@@ -214,7 +214,9 @@ function createModelGateway(options = {}) {
 
   async function complete(request, options = {}) {
     const signal = options.signal;
-    const order = providerOrder(request.routeHint);
+    const order = request.imageObj
+      ? ['gemini', 'openai', 'openrouter', 'grok', 'groq']
+      : providerOrder(request.routeHint);
     const errors = [];
     let configured = 0;
 

@@ -52,6 +52,29 @@ test('routes text requests to DeepSeek using the legacy model and payload contra
   assert.equal(result.provider, 'DeepSeek (deepseek-flash)');
 });
 
+test('keeps legacy image priority and never routes images to DeepSeek', async () => {
+  const called = [];
+  const gateway = createModelGateway({
+    env: { GEMINI_API_KEY: 'gemini-key', DEEPSEEK_API_KEY: 'deep-key', OPENAI_API_KEY: 'openai-key' },
+    fetchImpl: async url => {
+      called.push(String(url));
+      if (String(url).includes('generativelanguage.googleapis.com')) return response(404, { error: 'model unavailable' });
+      return response(200, { choices: [{ message: { content: 'Image understood' } }] });
+    }
+  });
+  const result = await gateway.complete({
+    systemPrompt: '',
+    messages: [{ role: 'user', content: 'Describe this' }],
+    imageObj: { base64: 'aGVsbG8=', mimeType: 'image/jpeg' },
+    maxTokens: 500,
+    routeHint: 'deepseek'
+  });
+  assert.equal(result.text, 'Image understood');
+  assert.equal(called.length, 5);
+  assert.ok(called.slice(0, 4).every(url => url.includes('generativelanguage.googleapis.com')));
+  assert.match(called[4], /api\\.openai\\.com/);
+});
+
 test('routes image input to Gemini using inline image data', async () => {
   let sentBody;
   const gateway = createModelGateway({
