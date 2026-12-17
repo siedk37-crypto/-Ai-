@@ -4,7 +4,6 @@ on:
   pull_request:
     paths:
       - "api/ai.js"
-      - "api/ai.js"
       - "api/chat.js"
       - "server/chat-engine/**"
       - "server/model-gateway/**"
@@ -14,6 +13,7 @@ on:
     branches:
       - main
       - feat/sadeem-chat-engine-v1
+      - feat/unified-chat-gateway-phase1
     paths:
       - "api/chat.js"
       - "server/chat-engine/**"

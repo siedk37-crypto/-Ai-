@@ -1,10 +1,11 @@
 'use strict';
 
-const PROVIDERS = ['gemini', 'openrouter', 'grok', 'groq', 'openai'];
+const PROVIDERS = ['gemini', 'deepseek', 'openrouter', 'grok', 'groq', 'openai'];
 
 function providerKeys(env) {
   return {
     gemini: env.GEMINI_API_KEY || '',
+    deepseek: env.DEEPSEEK_API_KEY || env.Deep || '',
     openrouter: env.OPENROUTER_API_KEY || '',
     grok: env.XAI_API_KEY || env.GROK_API_KEY || '',
     groq: env.GROQ_API_KEY || '',
@@ -54,13 +55,22 @@ async function fetchJson(fetchImpl, url, options, parentSignal, timeoutMs) {
   }
 }
 
-function openAiMessages(request) {
-  const messages = [];
-  if (request.systemPrompt) messages.push({ role: 'system', content: request.systemPrompt });
-  for (const message of request.messages) {
-    messages.push({ role: message.role, content: message.content });
+function openAiMessages(request, provider) {
+  const messages = request.messages.map(message => ({
+    role: message.role,
+    content: message.content
+  }));
+  const image = request.imageObj;
+  if (image && image.base64 && ['openrouter', 'openai'].includes(provider)) {
+    const lastUser = messages.length - 1;
+    messages[lastUser].content = [
+      { type: 'text', text: messages[lastUser].content },
+      { type: 'image_url', image_url: { url: 'data:' + image.mimeType + ';base64,' + image.base64 } }
+    ];
   }
-  return messages;
+  const result = [];
+  if (request.systemPrompt) result.push({ role: 'system', content: request.systemPrompt });
+  return result.concat(messages);
 }
 
 function extractOpenAiText(data) {
@@ -72,6 +82,12 @@ function extractOpenAiText(data) {
   return '';
 }
 
+function supportsImage(provider, image) {
+  if (!image) return true;
+  if (provider === 'gemini') return true;
+  return Boolean(image.base64 && ['openrouter', 'openai'].includes(provider));
+}
+
 function createModelGateway(options = {}) {
   const env = options.env || process.env;
   const fetchImpl = options.fetchImpl || globalThis.fetch;
@@ -79,10 +95,17 @@ function createModelGateway(options = {}) {
   const keys = providerKeys(env);
 
   async function callGemini(request, signal) {
-    const contents = request.messages.map(message => ({
-      role: message.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: message.content }]
-    }));
+    const contents = request.messages.map((message, index) => {
+      const parts = [{ text: message.content }];
+      if (index === request.messages.length - 1 && request.imageObj) {
+        if (request.imageObj.fileUri) {
+          parts.push({ file_data: { file_uri: request.imageObj.fileUri } });
+        } else if (request.imageObj.base64) {
+          parts.push({ inline_data: { mime_type: request.imageObj.mimeType, data: request.imageObj.base64 } });
+        }
+      }
+      return { role: message.role === 'assistant' ? 'model' : 'user', parts };
+    });
     const models = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
     const errors = [];
     for (const model of models) {
@@ -108,6 +131,27 @@ function createModelGateway(options = {}) {
       }
     }
     throw new Error(errors.join('; ') || 'Gemini unavailable');
+  }
+
+  async function callDeepSeek(request, signal) {
+    const data = await fetchJson(fetchImpl, 'https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + keys.deepseek
+      },
+      body: JSON.stringify({
+        model: 'deepseek-flash',
+        messages: openAiMessages(request, 'deepseek'),
+        max_tokens: request.maxTokens,
+        temperature: 0.3,
+        thinking: { type: 'disabled' },
+        stream: false
+      })
+    }, signal, timeoutMs);
+    const text = extractOpenAiText(data);
+    if (!text) throw new Error('DeepSeek returned an empty response');
+    return { text, provider: 'DeepSeek (deepseek-flash)' };
   }
 
   async function callOpenAiCompatible(provider, request, signal) {
@@ -142,12 +186,12 @@ function createModelGateway(options = {}) {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + keys[provider],
+            Authorization: 'Bearer ' + keys[provider],
             ...(config.extraHeaders || {})
           },
           body: JSON.stringify({
             model,
-            messages: openAiMessages(request),
+            messages: openAiMessages(request, provider),
             max_tokens: request.maxTokens,
             temperature: 0.3
           })
@@ -170,12 +214,14 @@ function createModelGateway(options = {}) {
     let configured = 0;
 
     for (const provider of order) {
-      if (!keys[provider]) continue;
+      if (!keys[provider] || !supportsImage(provider, request.imageObj)) continue;
       configured += 1;
       try {
         const result = provider === 'gemini'
           ? await callGemini(request, signal)
-          : await callOpenAiCompatible(provider, request, signal);
+          : provider === 'deepseek'
+            ? await callDeepSeek(request, signal)
+            : await callOpenAiCompatible(provider, request, signal);
         return { ...result, attempts: errors.length + 1 };
       } catch (error) {
         if (signal?.aborted) throw error;
@@ -185,7 +231,7 @@ function createModelGateway(options = {}) {
 
     const error = new Error(configured
       ? 'تعذر الرد من مزودي الذكاء الاصطناعي المتاحين.'
-      : 'لم يتم إعداد أي مزود ذكاء اصطناعي على الخادم.');
+      : 'لم يتم إعداد مزود متوافق مع هذا الطلب على الخادم.');
     error.statusCode = configured ? 502 : 503;
     error.providerErrors = errors;
     throw error;
@@ -199,4 +245,4 @@ function createModelGateway(options = {}) {
   };
 }
 
-module.exports = { createModelGateway, providerOrder, providerKeys };
+module.exports = { createModelGateway, providerOrder, providerKeys, supportsImage };

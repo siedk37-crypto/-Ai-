@@ -12,38 +12,87 @@ function response(status, payload) {
   };
 }
 
-test('provider order honors a valid explicit route hint', () => {
-  assert.deepEqual(providerOrder('grok'), ['grok', 'gemini', 'openrouter', 'groq', 'openai']);
-  assert.deepEqual(providerOrder('unknown'), ['gemini', 'openrouter', 'grok', 'groq', 'openai']);
+test('provider order honors DeepSeek and other explicit route hints', () => {
+  assert.deepEqual(providerOrder('deepseek'), ['deepseek', 'gemini', 'openrouter', 'grok', 'groq', 'openai']);
+  assert.deepEqual(providerOrder('grok'), ['grok', 'gemini', 'deepseek', 'openrouter', 'groq', 'openai']);
+  assert.deepEqual(providerOrder('unknown'), ['gemini', 'deepseek', 'openrouter', 'grok', 'groq', 'openai']);
 });
 
 test('reports provider configuration without exposing credentials', () => {
-  const gateway = createModelGateway({ env: { GEMINI_API_KEY: 'secret-value', OPENAI_API_KEY: '' }, fetchImpl: async () => response(200, {}) });
+  const gateway = createModelGateway({
+    env: { GEMINI_API_KEY: 'secret-value', DEEPSEEK_API_KEY: 'deep-secret', OPENAI_API_KEY: '' },
+    fetchImpl: async () => response(200, {})
+  });
   assert.deepEqual(gateway.getStatus(), {
-    gemini: true, openrouter: false, grok: false, groq: false, openai: false
+    gemini: true, deepseek: true, openrouter: false, grok: false, groq: false, openai: false
   });
 });
 
-test('routes a request to the selected OpenAI-compatible provider', async () => {
+test('routes text requests to DeepSeek using the legacy model and payload contract', async () => {
   let calledUrl = '';
   const gateway = createModelGateway({
-    env: { GROQ_API_KEY: 'test-key' },
+    env: { DEEPSEEK_API_KEY: 'test-key' },
     fetchImpl: async (url, options) => {
       calledUrl = url;
       const body = JSON.parse(options.body);
+      assert.equal(body.model, 'deepseek-flash');
       assert.equal(body.messages[1].content, 'Hello');
-      return response(200, { choices: [{ message: { content: 'Hi there' } }] });
+      assert.deepEqual(body.thinking, { type: 'disabled' });
+      return response(200, { choices: [{ message: { content: 'DeepSeek reply' } }] });
     }
   });
   const result = await gateway.complete({
     systemPrompt: 'Be concise',
     messages: [{ role: 'user', content: 'Hello' }],
     maxTokens: 500,
-    routeHint: 'groq'
+    routeHint: 'deepseek'
   });
-  assert.match(calledUrl, /api\.groq\.com/);
-  assert.equal(result.text, 'Hi there');
-  assert.equal(result.provider, 'Groq');
+  assert.equal(calledUrl, 'https://api.deepseek.com/chat/completions');
+  assert.equal(result.text, 'DeepSeek reply');
+  assert.equal(result.provider, 'DeepSeek (deepseek-flash)');
+});
+
+test('routes image input to Gemini using inline image data', async () => {
+  let sentBody;
+  const gateway = createModelGateway({
+    env: { GEMINI_API_KEY: 'test-key' },
+    fetchImpl: async (_url, options) => {
+      sentBody = JSON.parse(options.body);
+      return response(200, { candidates: [{ content: { parts: [{ text: 'A cat' }] } }] });
+    }
+  });
+  const result = await gateway.complete({
+    systemPrompt: '',
+    messages: [{ role: 'user', content: 'Describe it' }],
+    imageObj: { base64: 'aGVsbG8=', mimeType: 'image/jpeg' },
+    maxTokens: 500,
+    routeHint: 'auto'
+  });
+  assert.equal(result.text, 'A cat');
+  assert.deepEqual(sentBody.contents[0].parts[1], {
+    inline_data: { mime_type: 'image/jpeg', data: 'aGVsbG8=' }
+  });
+});
+
+test('routes base64 images to OpenAI-compatible vision providers only', async () => {
+  let sentBody;
+  const gateway = createModelGateway({
+    env: { GROQ_API_KEY: 'groq-key', OPENAI_API_KEY: 'openai-key' },
+    fetchImpl: async (url, options) => {
+      assert.match(url, /api\.openai\.com/);
+      sentBody = JSON.parse(options.body);
+      return response(200, { choices: [{ message: { content: 'Vision answer' } }] });
+    }
+  });
+  const result = await gateway.complete({
+    systemPrompt: '',
+    messages: [{ role: 'user', content: 'What is this?' }],
+    imageObj: { base64: 'aGVsbG8=', mimeType: 'image/png' },
+    maxTokens: 500,
+    routeHint: 'auto'
+  });
+  assert.equal(result.text, 'Vision answer');
+  assert.equal(sentBody.messages[0].content[1].type, 'image_url');
 });
 
 test('falls back to the next configured provider after an upstream failure', async () => {
@@ -60,14 +109,14 @@ test('falls back to the next configured provider after an upstream failure', asy
     systemPrompt: '',
     messages: [{ role: 'user', content: 'Hello' }],
     maxTokens: 500,
-    routeHint: 'groq'
+    routeHint: 'grok'
   });
   assert.equal(result.text, 'Recovered');
   assert.equal(result.provider, 'OpenAI');
   assert.equal(called.length, 2);
 });
 
-test('returns a clear unavailable status when no provider is configured', async () => {
+test('returns a clear unavailable status when no compatible provider is configured', async () => {
   const gateway = createModelGateway({ env: {}, fetchImpl: async () => response(500, {}) });
   await assert.rejects(
     gateway.complete({ systemPrompt: '', messages: [{ role: 'user', content: 'Hi' }], maxTokens: 500, routeHint: 'auto' }),

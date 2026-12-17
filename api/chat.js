@@ -4,6 +4,30 @@ const { createChatEngine } = require('../server/chat-engine');
 const { ChatInputError } = require('../server/chat-engine/contracts');
 
 const engine = createChatEngine();
+const RATE_LIMIT = 30;
+const RATE_WINDOW_MS = 60_000;
+const MAX_BODY_CHARS = 12 * 1024 * 1024;
+
+function isRateLimited(req) {
+  const now = Date.now();
+  const clientKey = String(req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || 'unknown')
+    .split(',')[0].trim();
+  globalThis.__sadeemChatRateLimit ||= new Map();
+  const store = globalThis.__sadeemChatRateLimit;
+  const entry = store.get(clientKey) || { start: now, count: 0 };
+  if (now - entry.start > RATE_WINDOW_MS) {
+    entry.start = now;
+    entry.count = 0;
+  }
+  entry.count += 1;
+  store.set(clientKey, entry);
+  if (store.size > 5000) {
+    for (const [key, value] of store) {
+      if (now - value.start > RATE_WINDOW_MS) store.delete(key);
+    }
+  }
+  return entry.count > RATE_LIMIT;
+}
 
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -18,6 +42,10 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
+  if (isRateLimited(req)) {
+    return res.status(429).json({ ok: false, error: 'طلبات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.' });
+  }
+
   // Keep the new engine dormant until an operator explicitly enables it.
   if (process.env.SADEEM_CHAT_ENGINE_ENABLED !== 'true') {
     return res.status(404).json({ ok: false, error: 'Chat Engine is not enabled' });
@@ -25,7 +53,14 @@ module.exports = async function handler(req, res) {
 
   let body;
   try {
-    body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    if (typeof req.body === 'string') {
+      if (req.body.length > MAX_BODY_CHARS) {
+        return res.status(413).json({ ok: false, error: 'Request body is too large' });
+      }
+      body = JSON.parse(req.body || '{}');
+    } else {
+      body = req.body || {};
+    }
   } catch (_) {
     return res.status(400).json({ ok: false, error: 'Invalid JSON request body' });
   }
