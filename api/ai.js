@@ -1,5 +1,6 @@
 // Vercel Serverless Function: /api/ai.js (v29)
 const { isOwnerRequest, isSameOrigin } = require('../server/owner-session');
+const { createChatEngine } = require('../server/chat-engine');
 // Smart Auto-Router & Failover Proxy:
 // Gemini + Grok (xAI) + Groq + OpenAI + Tavily + Nano Banana 2.1 + HF FLUX.1 Fallback + Google Veo
 
@@ -319,6 +320,37 @@ module.exports = async function handler(req, res) {
       if (!r.ok) return res.status(r.status).json({ ok: false, error: d.error?.message || 'Status check failed' });
       const uri = d.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri || '';
       return res.status(200).json({ ok: true, done: Boolean(d.done), videoUri: uri });
+    }
+
+    // Unified chat runtime: keep /api/ai compatible while routing chat through
+    // the same validated multi-message engine exposed by /api/chat.
+    if (action === 'chat') {
+      try {
+        const engine = createChatEngine();
+        const result = await engine.run({
+          systemPrompt: body.systemPrompt || '',
+          ...(Array.isArray(body.messages) ? { messages: body.messages } : { userPrompt: body.userPrompt || '' }),
+          imageObj: body.imageObj || null,
+          routeHint: body.routeHint || 'auto',
+          maxTokens: body.maxTokens || 1400
+        });
+        return res.status(200).json({
+          ok: true,
+          text: result.text,
+          provider: result.provider,
+          meta: result.meta
+        });
+      } catch (error) {
+        const status = Number.isInteger(error.statusCode) ? error.statusCode
+          : Number.isInteger(error.status) ? error.status : 502;
+        const safeStatus = status >= 400 && status <= 599 ? status : 502;
+        const message = safeStatus === 400
+          ? error.message
+          : safeStatus === 503
+            ? 'لم يتم إعداد مزود متوافق مع هذا الطلب على الخادم.'
+            : 'تعذر الرد من مزودي الذكاء الاصطناعي المتاحين. راجع إعدادات المزود وسجلات التشغيل.';
+        return res.status(safeStatus).json({ ok: false, error: message });
+      }
     }
 
     // ACTION: chat — Smart Auto-Routing + Automatic Failover

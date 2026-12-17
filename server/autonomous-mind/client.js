@@ -53,12 +53,35 @@ function createAutonomousMindClient(options = {}) {
       clearTimeout(timeout);
     }
 
-    const body = await response.json().catch(() => null);
+    const contentType = String(response.headers && response.headers.get
+      ? response.headers.get('content-type') || '' : '');
+    const body = (!contentType || contentType.toLowerCase().includes('application/json'))
+      ? await response.json().catch(() => null)
+      : null;
     if (!response.ok) {
-      const code = response.status === 401 || response.status === 403 ? 502 : response.status;
+      const status = response.status;
+      if (status === 401) {
+        throw new AutonomousMindError(
+          'رفض العقل المستقل المصادقة (401). تحقق من تطابق AM_API_AUTH_TOKEN بين Vercel وRailway.',
+          502
+        );
+      }
+      if (status === 403) {
+        throw new AutonomousMindError(
+          'رفضت طبقة الحماية الطلب (403). تحقق من إعداد Vercel Deployment Protection أو عنوان الخدمة.',
+          502
+        );
+      }
+      if (status === 404) {
+        throw new AutonomousMindError(
+          'مسار تنفيذ الأهداف غير موجود (404). تحقق من AUTONOMOUS_MIND_API_URL وأنه يشير إلى خدمة Autonomous Mind الصحيحة.',
+          502
+        );
+      }
+      const detail = body && typeof body.detail === 'string' ? body.detail.slice(0, 500) : '';
       throw new AutonomousMindError(
-        body && typeof body.detail === 'string' ? body.detail : 'Autonomous Mind request failed.',
-        code
+        detail || 'خدمة العقل المستقل أعادت خطأ HTTP ' + status + '.',
+        status >= 400 && status <= 599 ? status : 502
       );
     }
     return validateExecutionResult(body);
