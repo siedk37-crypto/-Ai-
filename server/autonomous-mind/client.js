@@ -55,7 +55,7 @@ function createAutonomousMindClient(options = {}) {
 
     const contentType = String(response.headers && response.headers.get
       ? response.headers.get('content-type') || '' : '');
-    const body = contentType.includes('application/json')
+    const body = (!contentType || contentType.toLowerCase().includes('application/json'))
       ? await response.json().catch(() => null)
       : null;
     if (!response.ok) {
