@@ -51,7 +51,7 @@ test('DeepSeek route uses the server-side key and returns provider output', asyn
     return {
       ok: true,
       status: 200,
-      json: async () => ({ choices: [{ message: { content: 'DeepSeek test response' } }] })
+      text: async () => JSON.stringify({ choices: [{ message: { content: 'DeepSeek test response' } }] })
     };
   };
   try {
